@@ -13,13 +13,20 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 static atomic_int active_clients;
+static int idle_timeout_ms = IDLE_TIMEOUT_SECONDS * 1000;
+static int frame_timeout_ms = FRAME_TIMEOUT_SECONDS * 1000;
 
 static void *client_worker(void *argument)
 {
-    TicketStream stream = {.fd = *(int *)argument};
+    TicketStream stream = {
+        .fd = *(int *)argument,
+        .idle_timeout_ms = idle_timeout_ms,
+        .frame_timeout_ms = frame_timeout_ms,
+    };
     free(argument);
 
     TicketSession session = {0};
@@ -27,9 +34,19 @@ static void *client_worker(void *argument)
     if (ticket_open_db(&session.db) == 0) {
         char line[TICKET_MESSAGE_MAX];
         size_t length;
-        int status;
-        while ((status = ticket_read_line(&stream, line, &length)) != TICKET_READ_CLOSED &&
-               status != TICKET_READ_FAILED) {
+        for (;;) {
+            int status = ticket_read_line(&stream, line, &length);
+            if (status == TICKET_READ_IDLE_TIMEOUT || status == TICKET_READ_FRAME_TIMEOUT) {
+                /* The protocol has no server-initiated message, so the server only
+                   records the reason and closes the connection. */
+                char message[96];
+                snprintf(message, sizeof(message), "TIMEOUT fd=%d %s", fd,
+                         status == TICKET_READ_IDLE_TIMEOUT ? "idle session" : "incomplete request");
+                log_activity(message);
+                break;
+            }
+            if (status == TICKET_READ_CLOSED || status == TICKET_READ_FAILED)
+                break;
             int sent = status == TICKET_READ_TOO_LARGE
                 ? ticket_reject_large_request(fd)
                 : ticket_handle_request(&session, fd, line, length);
@@ -77,10 +94,27 @@ static int serve(int port)
         socklen_t peer_length = sizeof(peer);
         int fd = accept(listener, (struct sockaddr *)&peer, &peer_length);
         if (fd < 0) {
-            if (errno == EINTR)
+            int error = errno;
+            if (error == EINTR)
                 continue;
-            perror("accept");
-            break;
+            /* Only a broken listening socket stops the server. accept(2) can also fail
+               for one client (ECONNABORTED, EPROTO, network errors) or while the process
+               is out of descriptors or memory; the next connection may still succeed. */
+            if (error == EBADF || error == EINVAL || error == ENOTSOCK || error == EFAULT) {
+                perror("accept");
+                break;
+            }
+            /* Out of descriptors the log file cannot be opened either, so also use stderr. */
+            fprintf(stderr, "accept: %s\n", strerror(error));
+            snprintf(message, sizeof(message), "ACCEPT_FAILED %s", strerror(error));
+            log_activity(message);
+            if (error == EMFILE || error == ENFILE || error == ENOBUFS || error == ENOMEM) {
+                /* The pending connection stays queued; wait for a worker to free a
+                   descriptor instead of retrying in a busy loop. */
+                struct timespec pause = {.tv_sec = 0, .tv_nsec = 100 * 1000 * 1000};
+                nanosleep(&pause, NULL);
+            }
+            continue;
         }
 
         if (atomic_load(&active_clients) >= MAX_CLIENTS) {
@@ -116,6 +150,24 @@ static int serve(int port)
     return 1;
 }
 
+/* Reads a timeout in whole seconds (0–86400) from the environment into *milliseconds.
+   Keeps the default when the variable is unset. Returns -1 for an invalid value. */
+static int read_timeout(const char *name, int *milliseconds)
+{
+    const char *value = getenv(name);
+    if (!value)
+        return 0;
+    char *end;
+    errno = 0;
+    long seconds = strtol(value, &end, 10);
+    if (!*value || *end || errno || seconds < 0 || seconds > 86400) {
+        fprintf(stderr, "%s must be a number of seconds from 0 to 86400.\n", name);
+        return -1;
+    }
+    *milliseconds = (int)seconds * 1000;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     int setup = argc == 3 && !strcmp(argv[1], "--init-admin");
@@ -132,6 +184,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "Usage: %s [port] | --init-admin USERNAME\n", argv[0]);
         return 1;
     }
+    if (read_timeout("TICKET_IDLE_TIMEOUT", &idle_timeout_ms) != 0 ||
+        read_timeout("TICKET_FRAME_TIMEOUT", &frame_timeout_ms) != 0)
+        return 1;
 
     if (!setlocale(LC_CTYPE, "C.UTF-8") && !setlocale(LC_CTYPE, "en_US.UTF-8"))
         setlocale(LC_CTYPE, "");

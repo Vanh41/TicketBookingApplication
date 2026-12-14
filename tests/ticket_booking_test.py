@@ -7,6 +7,7 @@ import json
 import os
 import pty
 import re
+import resource
 import select
 import signal
 from pathlib import Path
@@ -72,16 +73,21 @@ class TicketTest(unittest.TestCase):
         self.names = itertools.count(1)
         self.start_server()
 
-    def start_server(self):
+    def start_server(self, env=None, max_files=None):
         stdout = self.cwd / "stdout.log"
         stderr = self.cwd / "stderr.log"
+        limit = None
+        if max_files is not None:
+            def limit():
+                resource.setrlimit(resource.RLIMIT_NOFILE, (max_files, max_files))
         for attempt in range(5):
             with socket.socket() as probe:
                 probe.bind(("127.0.0.1", 0))
                 self.port = probe.getsockname()[1]
             with stdout.open("w") as out, stderr.open("w") as err:
                 self.process = subprocess.Popen(
-                    [BIN / "server", str(self.port)], cwd=self.cwd, stdout=out, stderr=err
+                    [BIN / "server", str(self.port)], cwd=self.cwd, stdout=out, stderr=err,
+                    env={**os.environ, **(env or {})}, preexec_fn=limit,
                 )
 
             deadline = time.monotonic() + 8
@@ -370,6 +376,67 @@ class NetworkTests(TicketTest):
                          [dict(id=movie, title=title, genre=payload["genre"], duration=120)])
         self.assertEqual(self.records("SELECT title,description FROM movies"),
                          [(title, payload["description"])])
+
+    def test_59_server_keeps_accepting_after_running_out_of_descriptors(self):
+        # Each served client holds its socket plus SQLite's database, WAL and shared-memory
+        # files, so a low descriptor limit makes accept() fail with EMFILE after a few clients.
+        self.stop_server()
+        # A worker that cannot open SQLite closes its socket at once, so whether the next
+        # accept() still finds a free descriptor depends on timing. Keep queueing batches
+        # until accept() has reported EMFILE.
+        self.start_server(max_files=24)
+        stderr = self.cwd / "stderr.log"
+        held = []
+        while "accept: Too many open files" not in stderr.read_text():
+            self.assertLess(len(held), 120, "accept() never ran out of descriptors")
+            batch = [self.connect() for _ in range(20)]
+            for conn in batch:
+                conn.socket.sendall(line(1, "LOGOUT", {}))
+            held += batch
+            time.sleep(0.5)
+        self.assertIsNone(self.process.poll(), "Server stopped after accept() failed")
+
+        for conn in held:
+            conn.close()
+        self.connections.clear()
+        # Queued connections were closed by their clients; the server drains them and then
+        # serves a new client normally.
+        conn = self.connect()
+        self.error(conn.call("LOGOUT"), "NOT_LOGGED_IN")
+        self.assertIsNone(self.process.poll())
+
+    def test_60_read_timeouts_close_idle_and_incomplete_requests(self):
+        self.stop_server()
+        self.start_server(env={"TICKET_IDLE_TIMEOUT": "2", "TICKET_FRAME_TIMEOUT": "1"})
+        active, idle, partial = self.connect(), self.connect(), self.connect()
+        opened = time.monotonic()
+
+        # A request started 0.5 s later still has to end 1 s after its first byte,
+        # even if more bytes keep arriving.
+        partial.socket.sendall(b'{"id":1,')
+        started = time.monotonic()
+        time.sleep(0.5)
+        partial.socket.sendall(b'"action"')
+        self.assertEqual(partial.reader.readline(), b"")
+        self.assertTrue(0.9 <= time.monotonic() - started < 1.8, time.monotonic() - started)
+
+        # Every complete request restarts the idle deadline.
+        while time.monotonic() - opened < 3:
+            self.error(active.call("LOGOUT"), "NOT_LOGGED_IN")
+            time.sleep(0.5)
+
+        # The connection that never sent anything was closed after about 2 s.
+        self.assertEqual(idle.reader.readline(), b"")
+        self.error(active.call("LOGOUT"), "NOT_LOGGED_IN")
+        log = (self.cwd / "data/server.log").read_text()
+        self.assertEqual(log.count("incomplete request"), 1, log)
+        self.assertEqual(log.count("idle session"), 1, log)
+
+        self.stop_server()
+        result = subprocess.run([BIN / "server", str(self.port)], cwd=self.cwd, capture_output=True, text=True,
+                                env={**os.environ, "TICKET_FRAME_TIMEOUT": "soon"}, timeout=10)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("TICKET_FRAME_TIMEOUT must be a number of seconds", result.stderr)
 
 
 class AuthTests(TicketTest):

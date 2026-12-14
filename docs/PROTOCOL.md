@@ -4,7 +4,7 @@ Client dòng lệnh và server giao tiếp bằng JSON Lines UTF-8 trên TCP IPv
 
 ## Định dạng thông điệp
 
-Mỗi yêu cầu và phản hồi là một đối tượng JSON trên một dòng, kết thúc bằng LF (`\n`). Giới hạn là **4.096 byte tính cả LF**. `ticket_read_line()` giữ lại byte của dòng tiếp theo nếu một lần `recv()` nhận nhiều dòng, và tiếp tục đọc nếu dòng hiện tại chưa kết thúc. Một dòng quá dài được bỏ qua đến LF, sau đó server trả `MESSAGE_TOO_LARGE` và có thể tiếp tục đọc dòng sau. [Đọc và gửi thông điệp](../src/common/ticket_protocol.c#L37)
+Mỗi yêu cầu và phản hồi là một đối tượng JSON trên một dòng, kết thúc bằng LF (`\n`). Giới hạn là **4.096 byte tính cả LF**. `ticket_read_line()` giữ lại byte của dòng tiếp theo nếu một lần `recv()` nhận nhiều dòng, và tiếp tục đọc nếu dòng hiện tại chưa kết thúc. Một dòng quá dài được bỏ qua đến LF, sau đó server trả `MESSAGE_TOO_LARGE` và có thể tiếp tục đọc dòng sau. [Đọc và gửi thông điệp](../src/common/ticket_protocol.c#L59)
 
 Client gửi ba trường `id`, `action` và `data`. `id` là số nguyên từ 1 đến 2.147.483.647 trên các nền tảng được dùng cho đồ án. `action` phân biệt hoa thường. `data` luôn là một object, có thể là `{}` khi action không có tham số. Ví dụ yêu cầu xem suất số 2 như sau.
 
@@ -24,7 +24,7 @@ Phản hồi lỗi có `status: "ERROR"` và object `error` chứa `code` và `m
 {"id":16,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat A2 is already booked."}}
 ```
 
-Mỗi kết nối mới là một phiên Guest. Gửi `LOGIN` và các yêu cầu sau đăng nhập trên cùng socket. CLI đợi phản hồi sau mỗi lệnh. Client riêng có thể gửi nhiều dòng liên tiếp. Server xử lý tuần tự các yêu cầu trong một kết nối và phản hồi theo cùng thứ tự. `id` dùng để đối chiếu yêu cầu với phản hồi và log. [Vòng lặp server](../src/server/main.c#L20) · [Trao đổi của CLI](../src/client/ticket_cli.c#L437)
+Mỗi kết nối mới là một phiên Guest. Gửi `LOGIN` và các yêu cầu sau đăng nhập trên cùng socket. CLI đợi phản hồi sau mỗi lệnh. Client riêng có thể gửi nhiều dòng liên tiếp. Server xử lý tuần tự các yêu cầu trong một kết nối và phản hồi theo cùng thứ tự. `id` dùng để đối chiếu yêu cầu với phản hồi và log. Server đóng kết nối nếu không có yêu cầu mới trong 30 phút, hoặc nếu một dòng đã bắt đầu mà chưa có LF sau 30 giây. Khi đó server không gửi thông điệp nào, vì giao thức chỉ có phản hồi cho yêu cầu; client thấy kết nối bị đóng. [Vòng lặp server](../src/server/main.c#L23) · [Trao đổi của CLI](../src/client/ticket_cli.c#L437)
 
 ## Bảng action
 

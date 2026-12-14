@@ -11,13 +11,19 @@ typedef struct {
     char pending[TICKET_MESSAGE_MAX];
     size_t offset;
     size_t length;
+    /* Read deadlines in milliseconds; 0 waits forever. idle_timeout_ms limits the wait
+       for the first byte of a message, frame_timeout_ms the time from that byte to the LF. */
+    int idle_timeout_ms;
+    int frame_timeout_ms;
 } TicketStream;
 
 enum {
     TICKET_READ_CLOSED = 0,
     TICKET_READ_OK = 1,
     TICKET_READ_TOO_LARGE = -1,
-    TICKET_READ_FAILED = -2
+    TICKET_READ_FAILED = -2,
+    TICKET_READ_IDLE_TIMEOUT = -3,
+    TICKET_READ_FRAME_TIMEOUT = -4
 };
 
 int ticket_read_line(TicketStream *stream, char line[TICKET_MESSAGE_MAX], size_t *length);

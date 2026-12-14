@@ -4,6 +4,7 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,14 +35,52 @@ static void trace_frame(const char *direction, int fd, const char *bytes, size_t
     funlockfile(stdout);
 }
 
+static long long monotonic_ms(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (long long)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+}
+
+/* Waits until the socket has bytes to read, at most timeout_ms (0 waits forever).
+   Returns 1 when readable, 0 on timeout and -1 on error. poll() is used instead of
+   select() so that descriptors above FD_SETSIZE also work. */
+static int wait_readable(int fd, int timeout_ms)
+{
+    if (timeout_ms <= 0)
+        return 1;
+    struct pollfd watch = {.fd = fd, .events = POLLIN};
+    int ready = poll(&watch, 1, timeout_ms);
+    if (ready < 0)
+        return errno == EINTR ? 1 : -1;  /* recv() below sees EINTR or data and retries. */
+    return ready > 0;
+}
+
 int ticket_read_line(TicketStream *stream, char line[TICKET_MESSAGE_MAX], size_t *length)
 {
     *length = 0;
     int too_large = 0;
     size_t total = 0;
+    long long frame_deadline = 0;  /* Set once the first byte of this frame is seen. */
 
     for (;;) {
         if (stream->offset == stream->length) {
+            int started = total > 0 || too_large;
+            int timeout = stream->idle_timeout_ms;
+            if (started && stream->frame_timeout_ms > 0) {
+                long long left = frame_deadline - monotonic_ms();
+                if (left <= 0)
+                    return TICKET_READ_FRAME_TIMEOUT;
+                timeout = (int)left;
+            } else if (started) {
+                timeout = 0;
+            }
+            int ready = wait_readable(stream->fd, timeout);
+            if (ready < 0)
+                return TICKET_READ_FAILED;
+            if (ready == 0)
+                return started ? TICKET_READ_FRAME_TIMEOUT : TICKET_READ_IDLE_TIMEOUT;
+
             ssize_t received = recv(stream->fd, stream->pending, sizeof(stream->pending), 0);
             if (received < 0 && errno == EINTR)
                 continue;
@@ -58,6 +97,8 @@ int ticket_read_line(TicketStream *stream, char line[TICKET_MESSAGE_MAX], size_t
         const char *lf = memchr(start, '\n', remaining);
         size_t chunk = lf ? (size_t)(lf - start) : remaining;
         stream->offset += chunk + (lf != NULL);
+        if (total == 0 && chunk > 0 && stream->frame_timeout_ms > 0)
+            frame_deadline = monotonic_ms() + stream->frame_timeout_ms;
         total += chunk;
 
         if (!too_large && chunk < TICKET_MESSAGE_MAX - *length) {
