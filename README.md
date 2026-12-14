@@ -146,6 +146,7 @@ Một dòng `showings` nối phim với phòng và giờ. Phòng thuộc một r
 
 - Mỗi yêu cầu và phản hồi là một đối tượng JSON UTF-8 kết thúc bằng LF, tối đa 4096 byte tính cả LF. Server trả trạng thái `OK` hoặc `ERROR` và phản hồi cùng `id` nếu đã đọc được ID hợp lệ. Lỗi không có ID hợp lệ và lỗi dòng quá dài trả `id: null`.
 - `SEARCH_MOVIES`, `BROWSE_MOVIES`, `GET_SHOWINGS` và `LIST_THEATERS` hỗ trợ `after_id`. Dùng `next_after_id` trong phản hồi để lấy trang tiếp theo.
+- Client và server in mọi frame ra terminal theo dạng `[giờ] SEND|RECV fd=N | <frame>`. Dòng `SEND` được in ngay trước khi gửi, dòng `RECV` ngay khi nhận đủ đến LF, trước khi parse. Phần sau dấu `|` là nguyên bản frame trên socket, kể cả mật khẩu. Đặt `TICKET_TRACE=0` để tắt.
 - `data/server.log` ghi `RECV` và `SEND`, với giá trị trường mật khẩu được che. SQLite lưu dữ liệu trong `data/tickets.sqlite3`. Mật khẩu được băm bằng PBKDF2-HMAC-SHA-256 với salt riêng.
 - `GET_SEATS` trả thêm thông tin `showing` gồm phòng và giờ chiếu. CLI gửi lại thông tin đó qua `expected_showing` trong `BOOK_TICKETS`. Server trả `SHOWING_CHANGED` nếu phòng hoặc giờ đã đổi. Trường này là tùy chọn đối với client gửi request trực tiếp.
 - Mỗi lượt đặt ghế chạy trong một giao dịch SQLite. Khóa duy nhất trên cặp suất chiếu và ghế ngăn hai lượt đặt cùng một ghế của cùng suất.

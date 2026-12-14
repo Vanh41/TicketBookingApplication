@@ -25,7 +25,7 @@ Chạy từ thư mục dự án với Python 3, trình biên dịch C và các t
 make test
 ```
 
-Bộ test chạy **47 ca** qua TCP IPv4 trên localhost. Mỗi ca có cơ sở dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn SQLite. Kết quả mong đợi là `Ran 47 tests` và `OK`.
+Bộ test chạy **58 ca** qua TCP IPv4 trên localhost. Mỗi ca có cơ sở dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn SQLite. Kết quả mong đợi là `Ran 58 tests` và `OK`. Bộ test tắt phần in frame (`TICKET_TRACE=0`) để kiểm tra đầu ra bình thường; ca 58 bật lại và kiểm tra phần in này.
 
 Có thể chạy riêng một ca bằng tên in ra khi chạy bộ test.
 
@@ -33,18 +33,65 @@ Có thể chạy riêng một ca bằng tên in ra khi chạy bộ test.
 python3 tests/ticket_booking_test.py BookingTests.test_33_concurrent_overlapping_and_disjoint_bookings
 ```
 
+## Kế hoạch kiểm thử
+
+Phạm vi gồm 14 action hiện có, các thao tác CLI tương ứng, lưu trữ SQLite và vòng đời kết nối. Giữ ghế có thời hạn, thanh toán, hủy vé, TLS và đo tải trên mạng thật nằm ngoài đợt này. Ca 50 ghi nhận hành vi hiện tại khi client đóng kết nối sau khi gửi đủ request mà chưa đọc response.
+
+| Bước | Việc thực hiện | Tiêu chí đạt |
+| --- | --- | --- |
+| 1. Build sạch | Build client và server với `-Wall -Wextra -Werror` trong thư mục binary riêng. Dùng môi trường UTF-8, cơ sở dữ liệu và cổng riêng cho từng ca. | Build thành công và kết quả độc lập với binary cũ và dữ liệu demo. |
+| 2. Mạng và log | Ca 01–06, 48, 58. Kiểm tra phân mảnh TCP, nhiều frame liên tiếp, UTF-8 đúng và sai, ID, giới hạn byte và log hai chiều. | Phản hồi đúng ID hoặc `null` theo tình huống. Server tiếp tục nhận frame hợp lệ sau lỗi. Log che mật khẩu. |
+| 3. Tài khoản và quyền | Ca 07–14, 45. Thử 14 action với Guest, Buyer, Manager và Admin. Kiểm tra biên dữ liệu, chuyển trạng thái phiên và tác vụ tài khoản đồng thời. | Mọi vai trò nhận đúng quyền, trạng thái phiên, mã lỗi và kết quả lưu trữ. |
+| 4. Danh mục và lịch | Ca 15–28. Kiểm tra thêm phim, lọc tiếng Việt, phân trang, lịch chồng qua nửa đêm, tạo nhiều suất và sửa suất. | Kết quả phân trang đầy đủ, đúng thứ tự. Lịch hợp lệ được lưu, batch lỗi không để lại suất tạo dở. |
+| 5. Ghế, đồng thời và lưu trữ | Ca 29–37, 44, 49–52, 55, 57. Kiểm tra hết ghế, tranh ghế, kết nối đóng, khởi động lại, lỗi ghi, SQLite bận và giới hạn ID. | Phản hồi khớp dữ liệu SQLite. Mỗi ghế có tối đa một lượt đặt trong suất. Lượt thất bại không để lại bản ghi dở. |
+| 6. CLI và demo | Ca 38–43, 46–47, 53–54, 56. Dùng binary thật cho ba vai trò và peer thử cục bộ để kiểm tra payload phản hồi. Đổi tài khoản trên cùng socket. | CLI chỉ hiển thị thành công khi payload phù hợp với action. Tài khoản mới sử dụng sơ đồ ghế của phiên hiện tại. |
+| 7. Kiểm tra bổ sung | Chạy cả suite với AddressSanitizer và UndefinedBehaviorSanitizer trên Linux. Lặp 5 vòng các ca đồng thời 13, 14, 28, 33, 35 và 51. | Hai bản build đạt 58/58. Sáu ca đồng thời đạt ở mỗi vòng. |
+
+Khi có lỗi, chạy riêng ca thất bại với dữ liệu sạch, đối chiếu response, log và trạng thái SQLite. Chạy lại toàn bộ suite sau khi sửa.
+
+Để tái hiện hai cấu hình build trên Linux với GCC, chạy các lệnh sau từ thư mục dự án. LeakSanitizer được tắt vì bộ test chủ động dừng server bằng tín hiệu khi kết thúc từng ca.
+
+```bash
+qa_dir="$(mktemp -d)"
+make test BIN_DIR="$qa_dir/bin" CFLAGS="-O2 -Wall -Wextra -Werror"
+ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 \
+    make test BIN_DIR="$qa_dir/sanitized" \
+    CFLAGS="-O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie"
+```
+
+### Kết quả chạy trên WSL Ubuntu
+
+Môi trường thử dùng GCC 15.2.0, Python 3.14.4, json-c 0.18 và SQLite 3.46.1. Client và server kết nối qua TCP IPv4 trên localhost. Đợt rà soát độc lập đã tái hiện lỗi xác nhận thành công với dữ liệu phản hồi thiếu, cache sơ đồ ghế giữa hai tài khoản và ID do SQLite cấp vượt phạm vi giao thức. Các ca 53, 54, 56 và 57 kiểm tra các bản sửa tương ứng.
+
+| Lượt chạy | Kết quả |
+| --- | --- |
+| Build thường với `-Werror` | 58/58 ca đạt trong 23,823 giây (chạy lại ngày 2026-12-01 sau khi thêm phần in frame). |
+| Build với AddressSanitizer và UndefinedBehaviorSanitizer | 58/58 ca đạt trong 24,656 giây (chạy lại ngày 2026-12-01). |
+| Sáu ca đồng thời, lặp 5 vòng sau suite đầy đủ | 30/30 lượt đạt. |
+
+Ca 49 và 50 xác nhận kết quả khác nhau tùy server có nhận đủ frame hay chưa. Request thiếu LF bị bỏ. Khi client gửi đủ frame rồi đóng trước lúc đọc phản hồi, booking có thể đã tồn tại. Gửi lại cùng request ID trong ca này trả `SEAT_UNAVAILABLE`. Giao thức chưa có thao tác tra cứu mã đặt chỗ để Buyer tự xác nhận kết quả.
+
+### Quyết định còn mở sau rà soát độc lập
+
+| Tình huống | Hành vi hoặc giới hạn hiện tại | Tiêu chí cần xác định cho đợt tiếp theo |
+| --- | --- | --- |
+| Tên phim hoặc thể loại có cùng cách hiển thị nhưng khác dạng Unicode | Tìm tên `Đại Dương` với dữ liệu dạng NFC và truy vấn dạng NFD có thể không tìm thấy kết quả. Bộ lọc thể loại có thể trả `INVALID_FILTER`. | Nếu nhóm coi hai dạng là tương đương, chuẩn hóa cả dữ liệu nhập và truy vấn rồi thử NFC → NFD và chiều ngược lại. |
+| Đặt vé gần hoặc sau giờ bắt đầu | Server hiện chưa dùng giờ hiện tại làm điều kiện đặt ghế. | Chốt múi giờ và mốc dừng bán. Thử trước, đúng và sau mốc bằng đồng hồ có thể kiểm soát. |
+| Mất phản hồi sau khi gửi đủ request | Ca 50 xác nhận booking có thể tồn tại dù client chưa nhìn thấy mã xác nhận. | Nếu bổ sung tra cứu kết quả hoặc gửi lại an toàn, thử mất kết nối trước và sau commit, rồi xác nhận vẫn chỉ có một booking. |
+| Kết nối idle, mạng thật và tải lớn | Đợt này dùng localhost và có ca tám Buyer cùng tranh ghế. | Chốt thời gian chờ, số client và độ trễ mục tiêu rồi chạy trên các máy khác nhau. |
+
 ## Đối chiếu rubric
 
 | Mục chấm | Điểm | Ca tự động |
 | --- | ---: | --- |
-| Kết nối socket client/server | 2 | 01–05, 38, 40, 43, 47 |
-| Log tin nhận và tin gửi | 1 | 01, 06 |
+| Kết nối socket client/server | 2 | 01–05, 38, 40, 43, 47–50 |
+| Log tin nhận và tin gửi | 1 | 01, 06, 58 |
 | Tạo tài khoản Buyer | 1 | 07, 12, 13, 38, 41 |
 | Đăng nhập | 1 | 08, 37–39, 41 |
 | Tìm phim theo tên | 2 | 17, 20, 37, 38 |
 | Lọc phim theo loại, địa điểm và giờ chiếu | 2 | 18–21, 38, 39 |
-| Xem sơ đồ và đặt một hoặc nhiều ghế | 3 | 29–38, 42, 44 |
-| Thêm phim với tên, mô tả, thời lượng | 2 | 15, 16, 38 |
+| Xem sơ đồ và đặt một hoặc nhiều ghế | 3 | 29–38, 42, 44, 49–52 |
+| Thêm phim với tên, mô tả, thời lượng | 2 | 15, 16, 38, 48 |
 | Công bố suất theo phòng và khung giờ | 2 | 21–25, 28, 38 |
 | Sửa suất chiếu | 2 | 26, 27, 34, 35, 38, 42 |
 | Admin tạo tài khoản và quản lý quyền | 2 | 09–14, 38, 45, 46 |
@@ -211,6 +258,8 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 04 | Gửi ID âm, 0, chuỗi, boolean, số lẻ, ID vượt giới hạn và action lạ với ID 2147483647. | ID sai trả `INVALID_REQUEST` với `id: null`. Action lạ trả `UNKNOWN_ACTION` với ID hợp lệ ban đầu. |
 | 05 | Gửi frame đúng 4096 byte tính cả LF, frame 4097 byte, frame dài hơn nhiều, rồi một request hợp lệ. | Frame 4096 byte được xử lý. Frame vượt giới hạn trả `MESSAGE_TOO_LARGE`. Frame sau vẫn được đọc đúng. |
 | 06 | Đăng ký, đăng nhập, gửi mật khẩu trong trường lồng nhau, gửi JSON hỏng có mật khẩu và yêu cầu đặt ghế cho ID không có. | Có log `RECV` và `SEND` cho cả thành công và lỗi, gồm dữ liệu đặt ghế và mã lỗi. Log che mật khẩu hợp lệ và bỏ nội dung frame hỏng. |
+| 58 | Bật `TICKET_TRACE=1`. Gửi tay một frame có khoảng trắng bất thường, rồi chạy CLI với `register`, `login` và tìm phim tiếng Việt. | Server in frame gửi tay đúng từng byte. Client in `SEND` trước `RECV` cho mỗi lệnh. Mỗi dòng `SEND` của client trùng một dòng `RECV` của server và ngược lại. Mật khẩu và chữ tiếng Việt giữ nguyên. |
+| 48 | Gửi `ADD_MOVIE` đúng 4096 byte chứa tiếng Việt và emoji, chia frame giữa hai byte của chữ Đ. Gửi tiếp frame 4097 byte và một request tìm phim trên cùng kết nối. | Phim được tạo một lần, tên và mô tả được lưu đúng. Frame quá dài nhận `MESSAGE_TOO_LARGE` với `id: null`. Request tìm phim sau đó trả đúng ID và tiêu đề. |
 
 ## Tài khoản và phân quyền
 
@@ -264,6 +313,12 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 36 | Cho SQLite phát sinh lỗi khi ghi ghế thứ hai của một booking, sau đó bỏ lỗi và gửi lại. | Trả `INTERNAL_ERROR`, rollback cả ghế thứ nhất và booking. Lần thử lại thành công. |
 | 37 | Thêm dữ liệu, đăng ký, đặt ghế rồi khởi động lại server và đăng nhập lại. | Phiên cũ hết hiệu lực, tài khoản, phim, suất, mã và ghế đã đặt vẫn còn. |
 | 44 | Đặt đủ 32 ghế của một suất ở phòng 4×8, thử đặt thêm A1 và mở lại bằng CLI. | GET_SEATS trả đủ 32 ghế đã đặt. BOOK_TICKETS trả `SEAT_UNAVAILABLE`. CLI hiển thị toàn `XX` và báo hết ghế. |
+| 49 | Gửi request đặt hai ghế thiếu LF rồi đóng chiều gửi. Xem ghế từ client khác. | Server đóng kết nối còn dang dở. Database không có booking và hai ghế vẫn trống. |
+| 50 | Gửi trọn request đặt hai ghế rồi đóng kết nối trước khi đọc phản hồi. Kết nối lại và gửi lại cùng ID. | Lượt đặt gốc vẫn tồn tại. Lần gửi lại nhận `SEAT_UNAVAILABLE` và SQLite giữ đúng một booking cùng hai ghế. |
+| 51 | Tám Buyer cùng yêu cầu ghế A1 và mỗi Buyer chọn thêm một ghế riêng. | Một lượt thành công và bảy lượt nhận `SEAT_UNAVAILABLE`. SQLite chỉ ghi hai ghế thuộc lượt thắng. |
+| 52 | Tạo phòng đạt giới hạn schema 26×20 trong cơ sở dữ liệu thử. Kiểm tra nhãn ghế bằng CLI. Đặt hết ghế theo từng lượt 10 ghế rồi lấy sơ đồ qua TCP. | CLI in đủ nhãn từ A1 đến Z20. `GET_SEATS` trả đủ 520 ghế trong một frame hợp lệ. Có 52 booking và đặt lại ghế cuối nhận `SEAT_UNAVAILABLE`. |
+| 55 | Giữ khóa ghi SQLite khi Buyer đặt hai ghế. Đợi hết thời hạn bận, mở sơ đồ, nhả khóa và gửi lại. | Lượt đầu nhận `INTERNAL_ERROR` và không tạo booking. Client vẫn đọc được sơ đồ. Lượt sau ghi đúng booking và hai ghế. |
+| 57 | Đặt ID hiện có gần 2.147.483.647 trong DB thử, rồi tạo thêm tài khoản, phim, suất và booking. Để slot thứ hai của một batch vượt biên. | ID đúng biên dùng được với login, tìm phim, tạo suất và đặt vé. Yêu cầu vượt biên trả `INTERNAL_ERROR` và giữ nguyên dữ liệu, kể cả slot đầu của batch thất bại. |
 
 ## Client dòng lệnh
 
@@ -277,3 +332,6 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 43 | Kết nối client vào cổng localhost chưa có server lắng nghe. | CLI báo kết nối thất bại và thoát với mã khác 0. |
 | 46 | Từ thư mục sạch, chạy `server --init-admin first_admin` trong terminal, nhập mật khẩu, mở server, đăng nhập Admin và tạo Manager. | Mật khẩu không hiện trên terminal. Server tự tạo dữ liệu, Admin đăng nhập và tạo được Manager. |
 | 47 | Cho server đóng kết nối trước khi gửi xong phản hồi hoặc gửi phản hồi có ID sai, trạng thái lạ, `data` sai kiểu hay lỗi thiếu thông báo. | Client CLI báo lỗi và thoát với mã khác 0. |
+| 53 | Peer thử gửi `OK` với ID hợp lệ nhưng thiếu mã đặt chỗ, sai vai trò, sai mảng của action hoặc sơ đồ ghế có dữ liệu không hợp lệ. | CLI báo phản hồi không hợp lệ, thoát với mã khác 0. Không in xác nhận đặt vé, đăng nhập hoặc danh sách gây hiểu nhầm. |
+| 54 | Buyer A xem ghế trên CLI. Manager đổi lịch. A đăng xuất, Buyer B đăng nhập trên cùng socket và đặt trực tiếp. | Buyer B đặt được ghế và sở hữu lượt đặt. CLI chỉ dùng snapshot thuộc tài khoản đang đăng nhập. |
+| 56 | Peer thử gửi `BOOK_TICKETS` thành công với mã booking hợp lệ kèm trường danh sách mở rộng. | CLI hiển thị mã booking của action đang thực hiện. |

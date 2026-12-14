@@ -6,6 +6,7 @@ import itertools
 import json
 import os
 import pty
+import re
 import select
 import signal
 from pathlib import Path
@@ -21,6 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
 BIN = Path(os.environ.get("TICKET_TEST_BIN", ROOT / "bin")).resolve()
 SECRET = "demo_pass_7934"
 DATE = "2030-01-15"
+# Most cases check the programs' normal output, so the raw frame trace is off by default.
+# test_58 turns it on and checks it.
+os.environ.setdefault("TICKET_TRACE", "0")
+TRACE_LINE = re.compile(r"^\[\d\d:\d\d:\d\d\.\d{3}\] (SEND|RECV) fd=\d+ \| (.*)$", re.M)
 
 
 def line(request_id, action, data):
@@ -234,6 +239,11 @@ class NetworkTests(TicketTest):
 
     def test_03_malformed_envelopes_and_utf8(self):
         conn = self.connect()
+        invalid_utf8 = (
+            b"\xff", b"\x80", b"\xc2", b"\xe2\x28\xa1",
+            b"\xc0\xaf", b"\xe0\x80\xaf", b"\xf0\x80\x80\xaf",
+            b"\xed\xa0\x80", b"\xf4\x90\x80\x80",
+        )
         malformed = (
             b"\n", b"{broken}\n", b"[]\n", b"null\n",
             b'{"action":"LOGOUT","data":{}}\n',
@@ -241,9 +251,14 @@ class NetworkTests(TicketTest):
             b'{"id":17,"action":"LOGOUT"}\n',
             b'{"id":17,"action":"LOGOUT","data":[]}\n',
             b'{"id":17,"action":true,"data":{}}\n',
-            b'{"id":17,"action":"LOGOUT","data":{"x":"\xff"}}\n',
             b'{"id":17,"action":"LOGOUT","data":{}}\x00\n',
             b'{"id":17,"action":"LOGOUT","data":{}} garbage\n',
+            b'{"id":17,"action":"LOGOUT","data":{"x":"\\\xc4\x90"}}\n',
+            b'{"id":17,"action":"LOGOUT","data":{"x":\xc4\x90}}\n',
+        )
+        malformed += tuple(
+            b'{"id":17,"action":"LOGOUT","data":{"x":"' + value + b'"}}\n'
+            for value in invalid_utf8
         )
         conn.socket.sendall(b"".join(malformed))
         for request in malformed:
@@ -296,6 +311,65 @@ class NetworkTests(TicketTest):
         self.assertIn('"status":"OK"', log)
         for password in (SECRET, hidden_extra, "invalid_secret_4523"):
             self.assertNotIn(password, log)
+
+    def test_58_trace_prints_every_frame_unchanged(self):
+        self.stop_server()
+        os.environ["TICKET_TRACE"] = "1"
+        self.addCleanup(os.environ.__setitem__, "TICKET_TRACE", "0")
+        self.start_server()
+
+        # A hand-written frame with unusual spacing must be printed byte for byte.
+        raw = '{"id":7,  "action" : "LOGOUT", "data":{ }}'
+        conn = self.connect()
+        conn.socket.sendall(raw.encode() + b"\n")
+        self.error(conn.receive(), "NOT_LOGGED_IN")
+
+        result = self.cli(f"register tracer {SECRET}", f"login tracer {SECRET}",
+                          'search "Đại"', "exit")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        client = TRACE_LINE.findall(result.stdout)
+        server = TRACE_LINE.findall((self.cwd / "stdout.log").read_text())
+
+        # The client prints its request before the reply for every command.
+        self.assertEqual([direction for direction, _ in client], ["SEND", "RECV"] * 3)
+        server_recv = [frame for direction, frame in server if direction == "RECV"]
+        server_send = [frame for direction, frame in server if direction == "SEND"]
+        self.assertIn(raw, server_recv)
+        for direction, frame in client:
+            json.loads(frame)
+            self.assertIn(frame, server_recv if direction == "SEND" else server_send)
+        # Nothing is redacted or re-encoded in the trace.
+        self.assertIn(f'"password":"{SECRET}"', client[0][1])
+        self.assertIn("Đại", client[4][1])
+
+    def test_48_utf8_split_at_frame_byte_limit(self):
+        manager = self.manager()
+        title = "Đại Dương 🌊"
+        payload = dict(title=title, genre="Phiêu lưu", duration=120, description="Đêm trên biển")
+        frame = line(101, "ADD_MOVIE", payload).rstrip(b"\n").ljust(4095, b" ") + b"\n"
+        self.assertEqual(len(frame), 4096)
+        split = frame.index("Đ".encode()) + 1
+        manager.socket.sendall(frame[:split])
+        manager.socket.settimeout(0.1)
+        with self.assertRaises(socket.timeout):
+            manager.socket.recv(1)
+        manager.socket.settimeout(10)
+
+        oversized = frame[:-1] + b" \n"
+        lookup = line(102, "SEARCH_MOVIES", {"title": "đại dương 🌊"})
+        manager.socket.sendall(frame[split:] + oversized + lookup)
+        created = manager.receive()
+        self.assertEqual(created["id"], 101)
+        movie = self.ok(created)["movie_id"]
+        rejected = manager.receive()
+        self.assertIsNone(rejected["id"])
+        self.error(rejected, "MESSAGE_TOO_LARGE")
+        found = manager.receive()
+        self.assertEqual(found["id"], 102)
+        self.assertEqual(self.ok(found)["movies"],
+                         [dict(id=movie, title=title, genre=payload["genre"], duration=120)])
+        self.assertEqual(self.records("SELECT title,description FROM movies"),
+                         [(title, payload["description"])])
 
 
 class AuthTests(TicketTest):
@@ -475,12 +549,13 @@ class CatalogTests(TicketTest):
 
     def test_17_search_title_literal_case_insensitive_and_missing(self):
         manager = self.manager()
-        movie = self.movie(manager, title="Đại Dương 100%_")
+        title = 'Đại Dương "🌊" \\Đ 100%_'
+        movie = self.movie(manager, title=title)
         self.movie(manager, title="A match for anything")
         buyer, _, _ = self.user()
-        for query in ("đẠi dƯƠNg", "DƯƠNG", "%_"):
+        for query in ("đẠi dƯƠNg", "DƯƠNG", "🌊", "%_"):
             result = self.ok(buyer.call("SEARCH_MOVIES", title=query))["movies"]
-            self.assertEqual([r["id"] for r in result], [movie])
+            self.assertEqual([(r["id"], r["title"]) for r in result], [(movie, title)])
         for query in ("no match", "' OR 1=1", "dai duong"):
             self.assertEqual(self.ok(buyer.call("SEARCH_MOVIES", title=query))["movies"], [])
         for query in ("", "A" * 101, None, 2):
@@ -800,6 +875,144 @@ class BookingTests(TicketTest):
         self.assertEqual(self.ok(buyer.call("GET_SEATS", showing_id=showing))["booked"], ["A1", "A2"])
         self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings"), [(booking, uid, showing)])
 
+    def test_49_disconnect_before_booking_delimiter_has_no_side_effect(self):
+        showing = self.showing(self.manager())
+        buyer, uid, _ = self.user()
+        observer, _, _ = self.user()
+        request = line(90, "BOOK_TICKETS", {"showing_id": showing, "seats": ["A1", "A2"]})
+        buyer.socket.sendall(request[:-1])
+        buyer.socket.shutdown(socket.SHUT_WR)
+        self.assertEqual(buyer.reader.readline(), b"")
+        self.assertEqual(self.records("SELECT id FROM bookings WHERE user_id=?", (uid,)), [])
+        self.assertEqual(self.ok(observer.call("GET_SEATS", showing_id=showing))["booked"], [])
+
+    def test_50_booking_persists_when_client_closes_without_reading_reply(self):
+        showing = self.showing(self.manager())
+        buyer, uid, username = self.user()
+        request = line(90, "BOOK_TICKETS", {"showing_id": showing, "seats": ["A1", "A2"]})
+        buyer.socket.sendall(request)
+        buyer.socket.shutdown(socket.SHUT_WR)
+        buyer.close()
+
+        resumed = self.connect()
+        self.ok(resumed.call("LOGIN", username=username, password=SECRET))
+        deadline = time.monotonic() + 5
+        while True:
+            booked = self.ok(resumed.call("GET_SEATS", showing_id=showing))["booked"]
+            if booked or time.monotonic() >= deadline:
+                break
+            time.sleep(0.02)
+        self.assertEqual(booked, ["A1", "A2"])
+        original = self.records("SELECT id,user_id,showing_id FROM bookings")
+        self.assertEqual(len(original), 1)
+        self.assertEqual(original[0][1:], (uid, showing))
+
+        resumed.socket.sendall(request)
+        retry = resumed.receive()
+        self.assertEqual(retry["id"], 90)
+        self.error(retry, "SEAT_UNAVAILABLE")
+        self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings"), original)
+        self.assertEqual(self.records("SELECT seat FROM booked_seats ORDER BY seat"),
+                         [("A1",), ("A2",)])
+
+    def test_51_concurrent_batches_leave_only_the_winning_seats(self):
+        showing = self.showing(self.manager())
+        buyers = [self.user() for _ in range(8)]
+        selections = [[f"B{i}", "A1"] for i in range(1, len(buyers) + 1)]
+        responses = self.race(*(
+            lambda conn=conn, seats=seats: conn.call("BOOK_TICKETS", showing_id=showing, seats=seats)
+            for (conn, _, _), seats in zip(buyers, selections)
+        ))
+        self.assertCountEqual([response["status"] for response in responses], ["OK"] + ["ERROR"] * 7)
+        for (_, uid, _), seats, response in zip(buyers, selections, responses):
+            if response["status"] == "OK":
+                booking = self.ok(response)["booking_id"]
+                self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings"),
+                                 [(booking, uid, showing)])
+                self.assertCountEqual(self.records("SELECT booking_id,seat FROM booked_seats"),
+                                      [(booking, seat) for seat in seats])
+            else:
+                self.error(response, "SEAT_UNAVAILABLE")
+
+    def test_52_maximum_supported_theater_fits_in_one_seat_map_response(self):
+        with self.database() as db:
+            db.execute("UPDATE theaters SET rows=26,columns=20 WHERE id=1")
+        showing = self.showing(self.manager())
+        buyer, _, username = self.user()
+        expected = [f"{chr(ord('A') + row)}{column}"
+                    for row in range(26) for column in range(1, 21)]
+        cli = self.cli(f"login {username} {SECRET}", f"seats {showing}", "exit")
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        lines = cli.stdout.splitlines()
+        start = lines.index("Screen") + 1
+        self.assertEqual(" ".join(lines[start:start + 26]).split(), expected)
+        for offset in range(0, len(expected), 10):
+            self.ok(buyer.call("BOOK_TICKETS", showing_id=showing, seats=expected[offset:offset + 10]))
+        seat_map = self.ok(buyer.call("GET_SEATS", showing_id=showing))
+        self.assertEqual(seat_map["layout"], "26x20")
+        self.assertCountEqual(seat_map["booked"], expected)
+        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(52,)])
+        self.error(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["Z20"]), "SEAT_UNAVAILABLE")
+
+    def test_55_sqlite_write_timeout_leaves_no_partial_booking(self):
+        showing = self.showing(self.manager())
+        buyer, uid, _ = self.user()
+        with self.database() as blocker:
+            blocker.execute("BEGIN IMMEDIATE")
+            self.error(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"]),
+                       "INTERNAL_ERROR")
+            self.assertEqual(self.ok(buyer.call("GET_SEATS", showing_id=showing))["booked"], [])
+        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(0,)])
+        booking = self.ok(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"]))
+        self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings"),
+                         [(booking["booking_id"], uid, showing)])
+        self.assertEqual(self.records("SELECT seat FROM booked_seats ORDER BY seat"),
+                         [("A1",), ("A2",)])
+
+    def test_57_generated_ids_stay_within_protocol_range(self):
+        limit = 2 ** 31 - 1
+        admin = self.admin()
+        manager, _, _ = self.user("MANAGER", admin)
+        buyer, buyer_id, _ = self.user()
+        old_movie = self.movie(manager)
+        old_showing, = self.showings(manager, old_movie, self.slot())
+        with self.database() as db:
+            db.execute("UPDATE showings SET id=? WHERE id=?", (limit - 1, old_showing))
+            db.execute("INSERT INTO movies SELECT ?,title,genre,description,duration FROM movies WHERE id=?",
+                       (limit - 1, old_movie))
+            db.execute("INSERT INTO users SELECT ?,'boundary_seed',password_hash,salt,role FROM users WHERE id=?",
+                       (limit - 1, buyer_id))
+            db.execute("INSERT INTO bookings(id,user_id,showing_id) VALUES(?,?,?)",
+                       (limit - 1, buyer_id, limit - 1))
+            db.execute("INSERT INTO booked_seats VALUES(?,?,?)", (limit - 1, limit - 1, "A9"))
+
+        user = self.ok(admin.call("CREATE_USER", username="boundary_user", password=SECRET, role="BUYER"))
+        self.assertEqual(user["user_id"], limit)
+        self.error(self.connect().call("REGISTER", username="beyond_limit", password=SECRET), "INTERNAL_ERROR")
+        conn = self.connect()
+        self.assertEqual(self.ok(conn.call("LOGIN", username="boundary_user", password=SECRET))["user_id"], limit)
+
+        movie = self.movie(manager, title="Boundary movie")
+        self.assertEqual(movie, limit)
+        self.error(manager.call("ADD_MOVIE", title="Beyond limit", genre="Drama",
+                                duration=120, description=""), "INTERNAL_ERROR")
+        self.assertEqual(self.ok(conn.call("SEARCH_MOVIES", title="Boundary movie"))["movies"][0]["id"], limit)
+
+        self.error(manager.call("ADD_SHOWING", movie_id=movie, slots=[self.slot(2), self.slot(3)]),
+                   "INTERNAL_ERROR")
+        self.assertEqual(self.records("SELECT id FROM showings"), [(limit - 1,)])
+        showing, = self.showings(manager, movie, self.slot(2))
+        self.assertEqual(showing, limit)
+
+        booking = self.ok(conn.call("BOOK_TICKETS", showing_id=showing, seats=["A1"]))
+        self.assertEqual(booking["booking_id"], limit)
+        self.error(conn.call("BOOK_TICKETS", showing_id=showing, seats=["A2"]), "INTERNAL_ERROR")
+        self.assertEqual(self.ok(conn.call("GET_SEATS", showing_id=showing))["booked"], ["A1"])
+        self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings WHERE showing_id=?", (showing,)),
+                         [(limit, limit, limit)])
+        self.assertEqual(self.records("SELECT count(*) FROM users WHERE id>?", (limit,)), [(0,)])
+        self.assertEqual(self.records("SELECT count(*) FROM movies WHERE id>?", (limit,)), [(0,)])
+
 
 class Terminal:
     def __init__(self, cwd, command, env=None):
@@ -946,6 +1159,32 @@ class CliTests(TicketTest):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Could not connect", result.stderr)
 
+    def cli_with_reply(self, command, action, reply, expected_data=None):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen()
+            listener.settimeout(5)
+
+            def respond():
+                connection, _ = listener.accept()
+                with connection, connection.makefile("rb") as requests:
+                    connection.settimeout(5)
+                    request = json.loads(requests.readline())
+                    self.assertEqual(request["id"], 1)
+                    self.assertEqual(request["action"], action)
+                    if expected_data is not None:
+                        self.assertEqual(request["data"], expected_data)
+                    connection.sendall(reply)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                response = pool.submit(respond)
+                result = subprocess.run(
+                    [BIN / "client", "127.0.0.1", str(listener.getsockname()[1])],
+                    input=f"{command}\nexit\n", capture_output=True, text=True, timeout=8,
+                )
+                response.result(timeout=5)
+        return result
+
     def test_47_cli_rejects_lost_or_invalid_reply(self):
         for reply in (
             b"",
@@ -955,28 +1194,68 @@ class CliTests(TicketTest):
             b'{"id":1,"status":"OK","data":[]}\n',
             b'{"id":1,"status":"ERROR","error":{"code":"NOT_LOGGED_IN"}}\n',
         ):
-            with self.subTest(reply=reply), socket.socket() as listener:
-                listener.bind(("127.0.0.1", 0))
-                listener.listen()
-                listener.settimeout(5)
-
-                def respond():
-                    connection, _ = listener.accept()
-                    with connection, connection.makefile("rb") as requests:
-                        connection.settimeout(5)
-                        self.assertEqual(json.loads(requests.readline()),
-                                         {"id": 1, "action": "BROWSE_MOVIES", "data": {}})
-                        connection.sendall(reply)
-
-                with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                    response = pool.submit(respond)
-                    result = subprocess.run(
-                        [BIN / "client", "127.0.0.1", str(listener.getsockname()[1])],
-                        input="browse\nexit\n", capture_output=True, text=True, timeout=8,
-                    )
-                    response.result(timeout=5)
+            with self.subTest(reply=reply):
+                result = self.cli_with_reply("browse", "BROWSE_MOVIES", reply, {})
                 self.assertNotEqual(result.returncode, 0, result)
                 self.assertRegex(result.stderr, r"Connection closed or invalid reply|Invalid reply from the server")
+
+    def test_53_cli_rejects_invalid_success_payload_for_action(self):
+        showing = dict(theater_id=1, starts_at=f"{DATE} 18:00")
+        cases = (
+            ("book 1 A1", "BOOK_TICKETS", {}, "confirmed"),
+            ("book 1 A1", "BOOK_TICKETS", {"booking_id": "5"}, "confirmed"),
+            (f"login demo {SECRET}", "LOGIN", {"user_id": 1, "role": "UNKNOWN"}, "Logged in"),
+            (f"register demo {SECRET}", "REGISTER", {"user_id": 0}, "Created user"),
+            (f"create-user demo BUYER {SECRET}", "CREATE_USER", {}, "Created user"),
+            ("set-role 1 BUYER", "SET_ROLE", {"user_id": 1}, "now has"),
+            ('add-movie "Film" "Drama" 90 "Description"', "ADD_MOVIE", {}, "Created movie"),
+            (f'add-showing 1 1 "{DATE} 18:00"', "ADD_SHOWING", {"showing_ids": [0]}, "Created showings"),
+            (f'update-showing 1 starts_at="{DATE} 18:00"', "UPDATE_SHOWING", {"showing": showing}, "updated"),
+            ("search Film", "SEARCH_MOVIES", {"theaters": []}, "No theaters"),
+            ("search Film", "SEARCH_MOVIES", {"movies": [{"id": 1}]}, "#1 "),
+            ("browse", "BROWSE_MOVIES", {"showings": [], "next_after_id": "invalid"}, "No showings"),
+            ("showings 1", "GET_SHOWINGS", {"showings": [None]}, "#0 "),
+            ("theaters", "LIST_THEATERS", {"theaters": [None]}, "#0 "),
+            ("seats 1", "GET_SEATS", {"layout": "6x10", "booked": ["A11"], "showing": showing}, "Screen"),
+            ("seats 1", "GET_SEATS", {"layout": "6x10 trailing", "booked": [], "showing": showing}, "Screen"),
+            ("seats 1", "GET_SEATS", {"layout": "6x10", "booked": [], "showing": {}}, "Screen"),
+        )
+        for command, action, data, misleading_output in cases:
+            with self.subTest(action=action, data=data):
+                response = json.dumps({"id": 1, "status": "OK", "data": data}).encode() + b"\n"
+                result = self.cli_with_reply(command, action, response)
+                self.assertNotEqual(result.returncode, 0, result)
+                self.assertIn("Invalid reply from the server", result.stderr)
+                self.assertNotIn(misleading_output, result.stdout)
+
+    def test_54_cli_drops_seat_snapshot_when_switching_accounts(self):
+        manager = self.manager()
+        showing = self.showing(manager)
+        _, first_id, first = self.user()
+        _, second_id, second = self.user()
+        terminal = Terminal(self.cwd, [BIN / "client", "127.0.0.1", str(self.port)])
+        self.addCleanup(terminal.close)
+        terminal.expect("tickets> ")
+        terminal.send(f"login {first} {SECRET}")
+        self.assertIn(f"user #{first_id}".encode(), terminal.expect("tickets> "))
+        terminal.send(f"seats {showing}")
+        self.assertIn(b"18:00", terminal.expect("tickets> "))
+        self.ok(manager.call("UPDATE_SHOWING", showing_id=showing, starts_at=DATE + " 20:00"))
+        terminal.send("logout")
+        self.assertIn(b"Logged out.", terminal.expect("tickets> "))
+        terminal.send(f"login {second} {SECRET}")
+        self.assertIn(f"user #{second_id}".encode(), terminal.expect("tickets> "))
+        terminal.send(f"book {showing} A1")
+        self.assertIn(b"Booking #1 confirmed.", terminal.expect("tickets> "))
+        self.assertEqual(self.records("SELECT user_id, showing_id FROM bookings"),
+                         [(second_id, showing)])
+
+    def test_56_cli_renders_the_requested_action_with_extra_response_fields(self):
+        reply = b'{"id":1,"status":"OK","data":{"booking_id":5,"movies":[]}}\n'
+        result = self.cli_with_reply("book 1 A1", "BOOK_TICKETS", reply)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Booking #5 confirmed.", result.stdout)
+        self.assertNotIn("No movies", result.stdout)
 
 
     def test_44_sold_out_seat_map_has_no_available_labels(self):

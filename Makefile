@@ -5,9 +5,9 @@ BIN_DIR ?= bin
 PYTHON ?= python3
 
 BREW_PREFIX := $(if $(wildcard /opt/homebrew/include/json-c/json.h),/opt/homebrew)
-JSON_CFLAGS ?= $(shell pkg-config --cflags json-c 2>/dev/null || $(if $(BREW_PREFIX),echo -I$(BREW_PREFIX)/include))
+JSON_CFLAGS ?= $(shell pkg-config --cflags json-c 2>/dev/null $(if $(BREW_PREFIX),|| echo -I$(BREW_PREFIX)/include))
 JSON_LIBS ?= $(shell pkg-config --libs json-c 2>/dev/null || echo $(if $(BREW_PREFIX),-L$(BREW_PREFIX)/lib) -ljson-c)
-CRYPTO_CFLAGS ?= $(shell pkg-config --cflags libcrypto 2>/dev/null || $(if $(BREW_PREFIX),echo -I$(BREW_PREFIX)/opt/openssl@3/include))
+CRYPTO_CFLAGS ?= $(shell pkg-config --cflags libcrypto 2>/dev/null $(if $(BREW_PREFIX),|| echo -I$(BREW_PREFIX)/opt/openssl@3/include))
 CRYPTO_LIBS ?= $(shell pkg-config --libs libcrypto 2>/dev/null || echo $(if $(BREW_PREFIX),-L$(BREW_PREFIX)/opt/openssl@3/lib) -lcrypto)
 
 NETWORK = src/common/network.c src/common/ticket_protocol.c

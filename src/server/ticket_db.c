@@ -7,6 +7,11 @@
 #include <wctype.h>
 
 #define TICKET_DB_FILE "data/tickets.sqlite3"
+/* Entity IDs must fit the positive 32-bit IDs used by the wire protocol. */
+#define ENFORCE_ID_RANGE(table) \
+    "CREATE TRIGGER IF NOT EXISTS " #table "_id_range " \
+    "AFTER INSERT ON " #table " WHEN NEW.id NOT BETWEEN 1 AND 2147483647 " \
+    "BEGIN SELECT RAISE(ABORT,'Entity ID is outside the protocol range'); END;"
 
 static const char schema[] =
     "BEGIN IMMEDIATE;"
@@ -44,6 +49,10 @@ static const char schema[] =
     " PRIMARY KEY(showing_id, seat),"
     " FOREIGN KEY(booking_id, showing_id) REFERENCES bookings(id, showing_id)"
     ");"
+    ENFORCE_ID_RANGE(users)
+    ENFORCE_ID_RANGE(movies)
+    ENFORCE_ID_RANGE(showings)
+    ENFORCE_ID_RANGE(bookings)
     "INSERT OR IGNORE INTO cinemas VALUES (1, 'Cinema Hanoi', 'Hanoi'),"
     " (2, 'Cinema Da Nang', 'Da Nang');"
     "INSERT OR IGNORE INTO theaters VALUES (1, 1, 'Room 1', 6, 10), (2, 1, 'Room 2', 5, 8),"

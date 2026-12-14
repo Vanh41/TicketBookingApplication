@@ -248,53 +248,107 @@ static int int_field(struct json_object *object, const char *name)
     return ticket_id(ticket_field(object, name));
 }
 
-static void show_seat_map(struct json_object *data)
+static int has_text(struct json_object *object, const char *name)
 {
-    const char *layout = text_field(data, "layout");
+    return *text_field(object, name) != '\0';
+}
+
+static int valid_role_reply(struct json_object *data)
+{
+    const char *role = text_field(data, "role");
+    return int_field(data, "user_id") &&
+        (!strcmp(role, "BUYER") || !strcmp(role, "MANAGER") || !strcmp(role, "ADMIN"));
+}
+
+static int valid_layout(const char *layout, int *rows, int *columns)
+{
+    char *end;
+    if (!isdigit((unsigned char)layout[0]))
+        return 0;
+    long row_count = strtol(layout, &end, 10);
+    if (*end != 'x' || row_count < 1 || row_count > 26)
+        return 0;
+    const char *column_text = end + 1;
+    if (!isdigit((unsigned char)column_text[0]))
+        return 0;
+    long column_count = strtol(column_text, &end, 10);
+    if (*end || column_count < 1 || column_count > 20)
+        return 0;
+    *rows = (int)row_count;
+    *columns = (int)column_count;
+    return 1;
+}
+
+static int show_seat_map(struct json_object *data)
+{
     int rows, columns;
-    if (sscanf(layout, "%dx%d", &rows, &columns) != 2 ||
-        rows < 1 || rows > 26 || columns < 1 || columns > 20) {
-        puts("Invalid seat map received.");
-        return;
-    }
+    struct json_object *booked = ticket_field(data, "booked");
+    struct json_object *showing = ticket_field(data, "showing");
+    if (!valid_layout(text_field(data, "layout"), &rows, &columns) ||
+        !json_object_is_type(booked, json_type_array) ||
+        !int_field(showing, "theater_id") || !has_text(showing, "starts_at"))
+        return 0;
 
     int taken[26][20] = {{0}};
     int available = rows * columns;
-    struct json_object *booked = ticket_field(data, "booked");
-    if (!json_object_is_type(booked, json_type_array))
-        return;
     for (size_t i = 0; i < json_object_array_length(booked); i++) {
         const char *label = ticket_text(json_object_array_get_idx(booked, i));
-        if (label && label[0] >= 'A' && label[0] < 'A' + rows) {
-            int column = atoi(label + 1);
-            if (column >= 1 && column <= columns && !taken[label[0] - 'A'][column - 1]) {
-                taken[label[0] - 'A'][column - 1] = 1;
-                available--;
-            }
-        }
+        if (!label || label[0] < 'A' || label[0] >= 'A' + rows ||
+            label[1] < '1' || label[1] > '9')
+            return 0;
+        char *end;
+        long column = strtol(label + 1, &end, 10);
+        int row = label[0] - 'A';
+        if (*end || column < 1 || column > columns || taken[row][column - 1])
+            return 0;
+        taken[row][column - 1] = 1;
+        available--;
     }
 
-    struct json_object *showing = ticket_field(data, "showing");
-    const char *starts_at = ticket_text(ticket_field(showing, "starts_at"));
-    if (starts_at)
-        printf("Theater #%d, %s\n", int_field(showing, "theater_id"), starts_at);
+    printf("Theater #%d, %s\n", int_field(showing, "theater_id"), text_field(showing, "starts_at"));
 
     puts("Screen");
     for (int row = 0; row < rows; row++) {
         for (int col = 0; col < columns; col++) {
-            char label[4];
-            snprintf(label, sizeof(label), "%c%d", 'A' + row, col + 1);
-            printf(" %-3s", taken[row][col] ? "XX" : label);
+            if (taken[row][col])
+                fputs(" XX ", stdout);
+            else
+                printf(" %c%-2d", 'A' + row, col + 1);
         }
         putchar('\n');
     }
     puts(available ? "XX = booked. Choose available labels with the book command."
                    : "XX = booked. This showing is sold out.");
+    return 1;
 }
 
-static void show_list(struct json_object *data, struct json_object *items, const char *key)
+static int valid_list_item(struct json_object *item, const char *key)
 {
+    if (!int_field(item, "id"))
+        return 0;
+    if (!strcmp(key, "movies"))
+        return has_text(item, "title") && has_text(item, "genre") && int_field(item, "duration");
+    if (!has_text(item, "cinema") || !has_text(item, "theater") || !has_text(item, "location"))
+        return 0;
+    if (!strcmp(key, "showings"))
+        return int_field(item, "movie_id") && has_text(item, "title") &&
+            has_text(item, "genre") && has_text(item, "starts_at");
+    return int_field(item, "rows") && int_field(item, "columns");
+}
+
+static int show_list(struct json_object *data, const char *key)
+{
+    struct json_object *items = ticket_field(data, key);
+    struct json_object *cursor;
+    if (!json_object_is_type(items, json_type_array) ||
+        (json_object_object_get_ex(data, "next_after_id", &cursor) && !ticket_id(cursor)))
+        return 0;
+
     size_t count = json_object_array_length(items);
+    for (size_t i = 0; i < count; i++) {
+        if (!valid_list_item(json_object_array_get_idx(items, i), key))
+            return 0;
+    }
     if (count == 0)
         printf("No %s found.\n", key);
     for (size_t i = 0; i < count; i++) {
@@ -316,58 +370,78 @@ static void show_list(struct json_object *data, struct json_object *items, const
     int next = int_field(data, "next_after_id");
     if (next)
         printf("More results available. Repeat the command with after_id=%d.\n", next);
+    return 1;
 }
 
-static void show_success(const Command *command, struct json_object *data)
+static int show_success(const Command *command, struct json_object *data)
 {
     const char *name = command->command;
-    const char *const lists[] = {"movies", "showings", "theaters"};
-    for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
-        struct json_object *items = ticket_field(data, lists[i]);
-        if (json_object_is_type(items, json_type_array)) {
-            show_list(data, items, lists[i]);
-            return;
-        }
-    }
+    if (!strcmp(name, "search"))
+        return show_list(data, "movies");
+    if (!strcmp(name, "browse") || !strcmp(name, "showings"))
+        return show_list(data, "showings");
+    if (!strcmp(name, "theaters"))
+        return show_list(data, "theaters");
+    if (!strcmp(name, "seats"))
+        return show_seat_map(data);
 
     if (!strcmp(name, "login")) {
+        if (!valid_role_reply(data))
+            return 0;
         printf("Logged in as %s (user #%d).\n", text_field(data, "role"), int_field(data, "user_id"));
     } else if (!strcmp(name, "logout")) {
         puts("Logged out.");
     } else if (!strcmp(name, "register") || !strcmp(name, "create-user")) {
+        if (!int_field(data, "user_id"))
+            return 0;
         printf("Created user #%d.\n", int_field(data, "user_id"));
     } else if (!strcmp(name, "set-role")) {
+        if (!valid_role_reply(data))
+            return 0;
         printf("User #%d now has the %s role.\n",
                int_field(data, "user_id"), text_field(data, "role"));
     } else if (!strcmp(name, "add-movie")) {
+        if (!int_field(data, "movie_id"))
+            return 0;
         printf("Created movie #%d.\n", int_field(data, "movie_id"));
     } else if (!strcmp(name, "add-showing")) {
         struct json_object *ids = ticket_field(data, "showing_ids");
-        printf("Created showings");
-        if (json_object_is_type(ids, json_type_array)) {
-            for (size_t i = 0; i < json_object_array_length(ids); i++)
-                printf(" #%d", ticket_id(json_object_array_get_idx(ids, i)));
+        if (!json_object_is_type(ids, json_type_array))
+            return 0;
+        size_t count = json_object_array_length(ids);
+        if (count < 1 || count > TICKET_BATCH_MAX)
+            return 0;
+        for (size_t i = 0; i < count; i++) {
+            if (!ticket_id(json_object_array_get_idx(ids, i)))
+                return 0;
         }
+        printf("Created showings");
+        for (size_t i = 0; i < count; i++)
+            printf(" #%d", ticket_id(json_object_array_get_idx(ids, i)));
         puts(".");
     } else if (!strcmp(name, "update-showing")) {
         struct json_object *showing = ticket_field(data, "showing");
+        if (!int_field(showing, "id") || !int_field(showing, "theater_id") ||
+            !has_text(showing, "starts_at"))
+            return 0;
         printf("Showing #%d updated to theater #%d at %s.\n", int_field(showing, "id"),
                int_field(showing, "theater_id"), text_field(showing, "starts_at"));
-    } else if (!strcmp(name, "seats")) {
-        show_seat_map(data);
     } else if (!strcmp(name, "book")) {
+        if (!int_field(data, "booking_id"))
+            return 0;
         printf("Booking #%d confirmed.\n", int_field(data, "booking_id"));
     }
+    return 1;
 }
 
 static int exchange(TicketStream *stream, int id, const Command *command,
-                    struct json_object *data, struct json_object *seat_maps)
+                    struct json_object *data, struct json_object **seat_maps)
 {
     int showing_id = int_field(data, "showing_id");
     char showing_key[16];
     snprintf(showing_key, sizeof(showing_key), "%d", showing_id);
     if (!strcmp(command->command, "book")) {
-        struct json_object *snapshot = ticket_field(seat_maps, showing_key);
+        struct json_object *snapshot = ticket_field(*seat_maps, showing_key);
         if (snapshot)
             json_object_object_add(data, "expected_showing", json_object_get(snapshot));
     }
@@ -404,7 +478,8 @@ static int exchange(TicketStream *stream, int id, const Command *command,
     const char *code = ticket_text(ticket_field(reply, "code"));
     const char *message = ticket_text(ticket_field(reply, "message"));
     if (int_field(response, "id") != id || !json_object_is_type(reply, json_type_object) ||
-        (!ok && (strcmp(status, "ERROR") || !code || !message))) {
+        (!ok && (strcmp(status, "ERROR") || !code || !*code || !message || !*message)) ||
+        (ok && !show_success(command, reply))) {
         json_object_put(response);
         fputs("Invalid reply from the server.\n", stderr);
         return 0;
@@ -413,10 +488,11 @@ static int exchange(TicketStream *stream, int id, const Command *command,
     if (ok) {
         if (!strcmp(command->command, "seats")) {
             struct json_object *snapshot = ticket_field(reply, "showing");
-            if (json_object_is_type(snapshot, json_type_object))
-                json_object_object_add(seat_maps, showing_key, json_object_get(snapshot));
+            json_object_object_add(*seat_maps, showing_key, json_object_get(snapshot));
+        } else if (!strcmp(command->command, "login") || !strcmp(command->command, "logout")) {
+            json_object_put(*seat_maps);
+            *seat_maps = json_object_new_object();
         }
-        show_success(command, reply);
     } else {
         printf("%s: %s\n", code, message);
     }
@@ -475,7 +551,7 @@ int client_main_loop(int sockfd)
             json_object_put(data);
             continue;
         }
-        if (!exchange(&stream, id, command, data, seat_maps)) {
+        if (!exchange(&stream, id, command, data, &seat_maps)) {
             status = -1;
             break;
         }

@@ -101,11 +101,15 @@ static int send_result(int fd, int id, TicketResult result)
         json_object_object_add(response, "data", result.data);
     }
 
-    int sent = ticket_send_json(fd, response);
     char message[TICKET_MESSAGE_MAX + 64];
-    snprintf(message, sizeof(message), "%s fd=%d %s", sent == 0 ? "SEND" : "SEND_FAILED",
+    snprintf(message, sizeof(message), "SEND fd=%d %s",
              fd, json_object_to_json_string_ext(response, JSON_C_TO_STRING_PLAIN));
-    log_activity(message);
+    log_record(message);
+    int sent = ticket_send_json(fd, response);
+    if (sent != 0) {
+        snprintf(message, sizeof(message), "SEND_FAILED fd=%d id=%d", fd, id);
+        log_activity(message);
+    }
     json_object_put(response);
     return sent;
 }
@@ -144,7 +148,7 @@ static void log_request(int fd, int id, const Action *action, struct json_object
         snprintf(message, sizeof(message), "RECV fd=%d id=%d action=%s data=<omitted>",
                  fd, id, action ? action->name : "<invalid or unknown>");
     }
-    log_activity(message);
+    log_record(message);
 }
 
 int ticket_handle_request(TicketSession *session, int fd, const char *line, size_t length)
@@ -174,7 +178,7 @@ int ticket_reject_large_request(int fd)
 {
     char message[96];
     snprintf(message, sizeof(message), "RECV fd=%d message exceeds %d bytes", fd, TICKET_MESSAGE_MAX);
-    log_activity(message);
+    log_record(message);
     snprintf(message, sizeof(message), "The message exceeds %d bytes.", TICKET_MESSAGE_MAX);
     return send_result(fd, 0, ticket_error("MESSAGE_TOO_LARGE", message));
 }

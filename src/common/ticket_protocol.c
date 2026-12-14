@@ -4,13 +4,41 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
+
+/* Prints one frame on stdout exactly as it travels on the socket. Only the prefix
+   "[time] SEND|RECV fd=N | " is added; the bytes after it are the frame itself and the
+   line ends with the frame's LF. Set TICKET_TRACE=0 to turn the trace off. */
+static void trace_frame(const char *direction, int fd, const char *bytes, size_t length)
+{
+    const char *setting = getenv("TICKET_TRACE");
+    if (setting && !strcmp(setting, "0"))
+        return;
+
+    struct timespec now;
+    struct tm local;
+    char stamp[16];
+    clock_gettime(CLOCK_REALTIME, &now);
+    localtime_r(&now.tv_sec, &local);
+    strftime(stamp, sizeof(stamp), "%H:%M:%S", &local);
+
+    flockfile(stdout);
+    printf("[%s.%03ld] %s fd=%d | ", stamp, now.tv_nsec / 1000000, direction, fd);
+    fwrite(bytes, 1, length, stdout);
+    putchar('\n');
+    fflush(stdout);
+    funlockfile(stdout);
+}
 
 int ticket_read_line(TicketStream *stream, char line[TICKET_MESSAGE_MAX], size_t *length)
 {
     *length = 0;
     int too_large = 0;
+    size_t total = 0;
 
     for (;;) {
         if (stream->offset == stream->length) {
@@ -30,6 +58,7 @@ int ticket_read_line(TicketStream *stream, char line[TICKET_MESSAGE_MAX], size_t
         const char *lf = memchr(start, '\n', remaining);
         size_t chunk = lf ? (size_t)(lf - start) : remaining;
         stream->offset += chunk + (lf != NULL);
+        total += chunk;
 
         if (!too_large && chunk < TICKET_MESSAGE_MAX - *length) {
             memcpy(line + *length, start, chunk);
@@ -40,7 +69,17 @@ int ticket_read_line(TicketStream *stream, char line[TICKET_MESSAGE_MAX], size_t
 
         if (lf) {
             line[*length] = '\0';
-            return too_large ? TICKET_READ_TOO_LARGE : TICKET_READ_OK;
+            if (too_large) {
+                char note[96];
+                int used = snprintf(note, sizeof(note),
+                                    "<frame of %zu bytes discarded: larger than %d bytes>",
+                                    total + 1, TICKET_MESSAGE_MAX);
+                trace_frame("RECV", stream->fd, note, (size_t)used);
+                return TICKET_READ_TOO_LARGE;
+            }
+            /* Trace as soon as the LF arrives, before the frame is parsed. */
+            trace_frame("RECV", stream->fd, line, *length);
+            return TICKET_READ_OK;
         }
     }
 }
@@ -55,20 +94,98 @@ int ticket_send_json(int fd, struct json_object *object)
     char line[TICKET_MESSAGE_MAX];
     memcpy(line, json, length);
     line[length] = '\n';
+    /* Trace the exact bytes before they leave this process. */
+    trace_frame("SEND", fd, line, length);
     return send_all(fd, line, length + 1);
+}
+
+static void write_json_escape(char *out, unsigned int value)
+{
+    static const char hex[] = "0123456789abcdef";
+    out[0] = '\\';
+    out[1] = 'u';
+    for (int i = 5; i >= 2; i--) {
+        out[i] = hex[value & 0xf];
+        value >>= 4;
+    }
+}
+
+static int escape_json_utf8(const unsigned char *bytes, size_t length, char *out)
+{
+    int in_string = 0;
+    int escaped = 0;
+    int used = 0;
+
+    while (length > 0) {
+        unsigned char lead = *bytes++;
+        length--;
+        if (!lead)
+            return -1;
+        if (lead < 0x80) {
+            if (escaped)
+                escaped = 0;
+            else if (lead == '"')
+                in_string = !in_string;
+            else if (in_string && lead == '\\')
+                escaped = 1;
+            out[used++] = (char)lead;
+            continue;
+        }
+        if (!in_string || escaped || lead < 0xc2 || lead > 0xf4)
+            return -1;
+
+        size_t continuation = 1;
+        if (lead >= 0xe0)
+            continuation = lead < 0xf0 ? 2 : 3;
+        if (length < continuation)
+            return -1;
+
+        /* These second-byte bounds exclude overlongs, surrogates and values above U+10FFFF. */
+        unsigned char second = bytes[0];
+        if ((lead == 0xe0 && second < 0xa0) || (lead == 0xed && second > 0x9f) ||
+            (lead == 0xf0 && second < 0x90) || (lead == 0xf4 && second > 0x8f))
+            return -1;
+
+        unsigned int value = lead & (0x7fu >> (continuation + 1));
+        for (size_t i = 0; i < continuation; i++) {
+            if ((bytes[i] & 0xc0) != 0x80)
+                return -1;
+            value = (value << 6) | (bytes[i] & 0x3f);
+        }
+        bytes += continuation;
+        length -= continuation;
+
+        if (value > 0xffff) {
+            value -= 0x10000;
+            write_json_escape(out + used, 0xd800 + (value >> 10));
+            used += 6;
+            value = 0xdc00 + (value & 0x3ff);
+        }
+        write_json_escape(out + used, value);
+        used += 6;
+    }
+    out[used] = '\0';
+    return used;
 }
 
 struct json_object *ticket_parse_json(const char *line, size_t length)
 {
-    if (memchr(line, '\0', length))
+    if (length >= TICKET_MESSAGE_MAX)
+        return NULL;
+
+    /* json-c 0.18 rejects raw non-ASCII bytes in strict mode (issue #875).
+       A Unicode escape takes at most three output bytes per input byte. */
+    char escaped_line[3 * TICKET_MESSAGE_MAX];
+    int escaped_length = escape_json_utf8((const unsigned char *)line, length, escaped_line);
+    if (escaped_length < 0)
         return NULL;
 
     struct json_tokener *parser = json_tokener_new();
     if (!parser)
         return NULL;
 
-    json_tokener_set_flags(parser, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
-    struct json_object *object = json_tokener_parse_ex(parser, line, (int)length);
+    json_tokener_set_flags(parser, JSON_TOKENER_STRICT);
+    struct json_object *object = json_tokener_parse_ex(parser, escaped_line, escaped_length);
     if (json_tokener_get_error(parser) != json_tokener_success ||
         !json_object_is_type(object, json_type_object)) {
         json_object_put(object);

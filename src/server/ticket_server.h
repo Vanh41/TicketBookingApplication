@@ -52,5 +52,6 @@ TicketResult ticket_get_seats(TicketSession *, struct json_object *);
 TicketResult ticket_book(TicketSession *, struct json_object *);
 
 void log_activity(const char *message);
+void log_record(const char *message);
 
 #endif
