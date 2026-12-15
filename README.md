@@ -1,28 +1,30 @@
 # Online Movie Ticket Booking System
 
-Ứng dụng đặt vé xem phim của môn IT4062. Client dòng lệnh gửi yêu cầu qua TCP đến server C đa luồng. Server lưu tài khoản, phim, suất chiếu và vé trong SQLite.
+Ứng dụng đặt vé xem phim của môn IT4062. Client dòng lệnh gửi yêu cầu qua TCP đến server C đa luồng. Server lưu tài khoản, phim, suất chiếu và vé trong các tệp JSON.
 
 ## Tài liệu dự án
 
-| Bạn muốn | Đọc |
-| --- | --- |
-| Build, chạy và demo bằng ba vai trò | [Cài đặt và chạy](#cài-đặt-và-chạy) · [Luồng demo](#luồng-demo) |
-| Hiểu đường đi của một yêu cầu và trách nhiệm của từng file C | [Kiến trúc và cách đọc mã nguồn](docs/ARCHITECTURE.md) |
-| Tra cú pháp CLI, payload JSON, quyền và mã lỗi | [Giao thức TCP và lệnh CLI](docs/PROTOCOL.md) |
-| Hiểu race condition, các trường hợp còn mở và cách kiểm tra | [Xử lý đồng thời, tình huống biên và kiểm thử](docs/RELIABILITY.md) |
-| Chạy demo với dữ liệu riêng hoặc đối chiếu rubric | [Bảng ca kiểm thử](tests/TEST_CASES.md) |
+| Bạn muốn                                                                 | Đọc                                                                         |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Build, chạy và demo bằng ba vai trò                                    | [Cài đặt và chạy](#cài-đặt-và-chạy) · [Luồng demo](#luồng-demo)    |
+| Hiểu đường đi của một yêu cầu và trách nhiệm của từng file C | [Kiến trúc và cách đọc mã nguồn](docs/ARCHITECTURE.md)                 |
+| Tra cú pháp CLI, payload JSON, quyền và mã lỗi                       | [Giao thức TCP và lệnh CLI](docs/PROTOCOL.md)                               |
+| Hiểu race condition, các trường hợp còn mở và cách kiểm tra      | [Xử lý đồng thời, tình huống biên và kiểm thử](docs/RELIABILITY.md) |
+| Chạy demo với dữ liệu riêng hoặc đối chiếu rubric                 | [Bảng ca kiểm thử](tests/TEST_CASES.md)                                     |
 
 ## Cài đặt và chạy
 
-Cần trình biên dịch C, Make, json-c, SQLite và OpenSSL. Trên macOS, Command Line Tools cung cấp SQLite. Nếu thiếu thư viện, chạy dòng phù hợp với máy.
+Cần trình biên dịch C, Make, json-c và OpenSSL. Nếu thiếu thư viện, chạy dòng phù hợp với máy.
 
 ```bash
 # macOS với Homebrew
 brew install json-c openssl@3 pkgconf
 
 # Debian/Ubuntu
-sudo apt install build-essential pkg-config libjson-c-dev libsqlite3-dev libssl-dev
+sudo apt install build-essential pkg-config libjson-c-dev libssl-dev
 ```
+
+Nếu dữ liệu đang ở bản SQLite hoặc bản JSON dùng tên tệp tiếng Việt, dừng server cũ và chạy `python3 scripts/migrate_to_json.py` một lần từ thư mục dự án. Lệnh chuyển dữ liệu cũ sang các tệp JSON riêng theo bảng bên dưới. Sau đó bạn có thể đăng nhập bằng tài khoản hiện có.
 
 Mở **terminal server** từ thư mục dự án và chạy.
 
@@ -91,7 +93,7 @@ Các bộ lọc của `browse` có thể dùng riêng hoặc kết hợp. Sơ đ
 tail -f data/server.log
 ```
 
-Dùng `exit` để đóng client và Ctrl+C ở terminal server để dừng server. Khi chạy lại server trong cùng thư mục, tài khoản, phim, suất chiếu và vé vẫn còn trong `data/tickets.sqlite3`.
+Dùng `exit` để đóng client và Ctrl+C ở terminal server để dừng server. Khi chạy lại server trong cùng thư mục, tài khoản, phim, suất chiếu và vé vẫn còn trong các tệp JSON dưới `data/`.
 
 ## Đọc code theo một lượt đặt ghế
 
@@ -102,11 +104,11 @@ sequenceDiagram
     participant C as Client CLI
     participant T as Luồng TCP của client
     participant H as Request handler
-    participant D as SQLite
+    participant D as Tệp JSON
     C->>T: BOOK_TICKETS qua TCP
     T->>H: Dòng JSON đầy đủ
-    H->>D: Kiểm tra quyền và đặt ghế trong giao dịch
-    D-->>H: ID vé hoặc lỗi
+    H->>D: Đọc, kiểm tra và ghi dưới mutex
+    D-->>H: Dữ liệu đã lưu hoặc lỗi
     H-->>C: OK hoặc ERROR với cùng ID qua TCP
 ```
 
@@ -119,8 +121,8 @@ Ví dụ dòng JSON do CLI gửi khi Buyer đã xem sơ đồ của suất #2. K
 1. **Kết nối client.** `main` kiểm tra IP và cổng, gọi `socket` và `connect`, rồi chuyển socket vào `client_main_loop`. Khi kết thúc phiên, `main` đóng socket. [Client main](src/client/main.c)
 2. **Đổi lệnh thành request.** `commands[]` ánh xạ `book` sang `BOOK_TICKETS`. `split_words` đọc tham số và dấu ngoặc kép. `fill_data` tạo `data`, rồi `exchange` gắn ID request, gửi và chờ phản hồi. Nếu vừa xem sơ đồ, CLI gửi kèm phòng và giờ chiếu mà Buyer đã thấy. [Client CLI](src/client/ticket_cli.c)
 3. **Gửi và nhận trên TCP.** `ticket_send_json` thêm LF. `send_all` lặp cho đến khi gửi hết byte. `ticket_read_line` giữ phần byte chưa dùng và đọc đến LF, vì một lần `recv` có thể trả nửa dòng hoặc nhiều dòng. [Giao thức](src/common/ticket_protocol.c) · [TCP gửi đủ dữ liệu](src/common/network.c)
-4. **Tạo luồng và phiên.** Server gọi `bind`, `listen` rồi lặp `accept`. Mỗi socket nhận được có một `pthread`. `client_worker` giữ phiên và kết nối SQLite riêng, đọc từng dòng rồi gọi handler. `user_id = 0` là khách. Sau khi đăng nhập, mỗi request dùng `user_id` để tra quyền hiện tại trong SQLite. [Server main](src/server/main.c) · [Request handler](src/server/request_handler.c)
-5. **Điều phối và thực hiện nghiệp vụ.** `ticket_handle_request` kiểm tra JSON, ID và quyền theo bảng `actions[]`. Với `BOOK_TICKETS`, handler gọi `ticket_book`. Server kiểm tra suất, phòng, giờ và các ghế, rồi ghi booking cùng tất cả ghế trong một giao dịch. [Request handler](src/server/request_handler.c) · [Đặt vé](src/server/ticket_booking.c)
+4. **Tạo luồng và phiên.** Server gọi `bind`, `listen` rồi lặp `accept`. Mỗi socket nhận được có một `pthread`. `client_worker` giữ phiên riêng, đọc từng dòng rồi gọi handler. `user_id = 0` là khách. Sau khi đăng nhập, mỗi request dùng `user_id` để tra quyền từ dữ liệu vừa đọc dưới mutex. [Server main](src/server/main.c) · [Request handler](src/server/request_handler.c)
+5. **Điều phối và thực hiện nghiệp vụ.** `ticket_handle_request` kiểm tra JSON, ID và quyền theo bảng `actions[]`. Với `BOOK_TICKETS`, handler gọi `ticket_book`. Server kiểm tra suất, phòng, giờ và các ghế, rồi lưu booking và mảng ghế của lượt đó trong một lần thay tệp JSON. [Request handler](src/server/request_handler.c) · [Đặt vé](src/server/ticket_booking.c)
 6. **Trả kết quả và đối chiếu log.** `send_result` trả lại cùng ID request. CLI kiểm tra ID, trạng thái và cấu trúc phản hồi, rồi hiển thị mã đặt chỗ hoặc lỗi. Trong log, tìm `RECV` và `SEND` theo cùng `fd` và ID. Mutex trong `log_activity` bảo vệ các lần ghi log của nhiều luồng. [Client CLI](src/client/ticket_cli.c) · [Ghi log](src/common/utils.c)
 
 ### Các module nghiệp vụ và dữ liệu
@@ -129,27 +131,38 @@ Ví dụ dòng JSON do CLI gửi khi Buyer đã xem sơ đồ của suất #2. K
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ticket_auth.c`](src/server/ticket_auth.c)       | Muốn theo dõi `register`, `login`, `logout`, tạo tài khoản và đổi quyền. Mật khẩu được băm với salt riêng. Login gắn `user_id` vào phiên, logout đặt lại về 0. |
 | [`ticket_catalog.c`](src/server/ticket_catalog.c) | Muốn theo dõi tìm phim, bộ lọc, danh sách phòng, thêm phim và xếp lịch. Lịch được kiểm tra theo thời lượng phim trước khi công bố hoặc cập nhật.                     |
-| [`ticket_booking.c`](src/server/ticket_booking.c) | Muốn hiểu cách dựng sơ đồ ghế, từ chối ghế ngoài phòng hay đã đặt, và rollback cả lượt khi một ghế lỗi.                                                                |
-| [`ticket_db.c`](src/server/ticket_db.c)           | Muốn xem bảng SQLite, dữ liệu phòng mẫu, hàm kiểm tra ngày giờ và cách commit hoặc rollback giao dịch.                                                                           |
+| [`ticket_booking.c`](src/server/ticket_booking.c) | Muốn hiểu cách dựng sơ đồ ghế, từ chối ghế ngoài phòng hay đã đặt, và bỏ cả lượt khi một ghế lỗi.                                                                |
+| [`ticket_store.c`](src/server/ticket_store.c) | Muốn xem cách đọc tệp JSON, tạo phòng mẫu, khóa dữ liệu và ghi tệp tạm trước khi thay tệp chính. |
 
-Một dòng `showings` nối phim với phòng và giờ. Phòng thuộc một rạp. `bookings` nối Buyer với suất chiếu, còn `booked_seats` chứa từng ghế của booking. Khóa `(showing_id, seat)` bảo đảm A1 chỉ có một người đặt trong một suất. A1 của suất khác là một ghế có thể đặt riêng.
+Mỗi phần tử `showings` nối phim với phòng và giờ. Phòng thuộc một rạp. `bookings` nối Buyer với suất chiếu và chứa mảng `seats` của lượt đặt. Server kiểm tra ghế trong từng suất trước khi ghi, nên mỗi suất có thể có ghế A1 riêng.
 
 `include/client.h` khai báo điểm vào CLI. `include/network.h` khai báo hàm gửi đủ byte. `include/ticket_protocol.h` mô tả bộ đệm TCP và kích thước thông điệp. `include/common.h` chứa cổng và đường dẫn dữ liệu. `src/server/ticket_server.h` khai báo phiên, kết quả và các hàm nghiệp vụ. Makefile tập hợp các file để tạo hai chương trình `bin/client` và `bin/server`.
 
 ### Ba tình huống nên chạy khi đọc code
 
 - **Một request đến từng mảnh.** Ca 02 chia một dòng JSON qua hai lần gửi, rồi kiểm tra client khác vẫn được phục vụ trong lúc chờ.
-- **Hai Buyer tranh ghế.** Ca 33 gửi đồng thời hai lượt có một ghế chung. Một giao dịch thành công, lượt còn lại trả `SEAT_UNAVAILABLE` và các ghế trong lượt đó vẫn trống.
+- **Hai Buyer tranh ghế.** Ca 33 gửi đồng thời hai lượt có một ghế chung. Một lượt đặt thành công, lượt còn lại trả `SEAT_UNAVAILABLE` và các ghế trong lượt đó vẫn trống.
 - **Mất phản hồi.** Ca 47 cho peer đóng kết nối giữa chừng hoặc gửi phản hồi sai cấu trúc. CLI báo lỗi và thoát với mã khác 0.
 
 ## Giao thức và lưu trữ
 
 - Mỗi yêu cầu và phản hồi là một đối tượng JSON UTF-8 kết thúc bằng LF, tối đa 4096 byte tính cả LF. Server trả trạng thái `OK` hoặc `ERROR` và phản hồi cùng `id` nếu đã đọc được ID hợp lệ. Lỗi không có ID hợp lệ và lỗi dòng quá dài trả `id: null`.
 - `SEARCH_MOVIES`, `BROWSE_MOVIES`, `GET_SHOWINGS` và `LIST_THEATERS` hỗ trợ `after_id`. Dùng `next_after_id` trong phản hồi để lấy trang tiếp theo.
-- `data/server.log` ghi `RECV` và `SEND`, với giá trị trường mật khẩu được che. SQLite lưu dữ liệu trong `data/tickets.sqlite3`. Mật khẩu được băm bằng PBKDF2-HMAC-SHA-256 với salt riêng.
+- `data/server.log` ghi `RECV` và `SEND`, với giá trị trường mật khẩu được che. Mật khẩu được băm bằng PBKDF2-HMAC-SHA-256 với salt riêng.
 - `GET_SEATS` trả thêm thông tin `showing` gồm phòng và giờ chiếu. CLI gửi lại thông tin đó qua `expected_showing` trong `BOOK_TICKETS`. Server trả `SHOWING_CHANGED` nếu phòng hoặc giờ đã đổi. Trường này là tùy chọn đối với client gửi request trực tiếp.
-- Mỗi lượt đặt ghế chạy trong một giao dịch SQLite. Khóa duy nhất trên cặp suất chiếu và ghế ngăn hai lượt đặt cùng một ghế của cùng suất.
+- Mutex giữ cả bước đọc, kiểm tra và ghi. Hai lượt đặt cùng ghế được xử lý lần lượt. Server ghi ra tệp tạm rồi dùng `rename()` để thay tệp chính sau khi ghi thành công.
 - Client xác nhận đặt vé bằng mã đặt chỗ. Giao thức TCP của đồ án truyền dữ liệu trực tiếp và phù hợp để demo trên localhost hoặc mạng lớp học.
+
+Mỗi tệp bên dưới chứa một mảng JSON, có thể mở trực tiếp trong editor.
+
+| Tệp | Nội dung |
+| --- | --- |
+| `data/users.json` | Tài khoản và vai trò. |
+| `data/movies.json` | Phim, thể loại, mô tả và thời lượng. |
+| `data/cinemas.json` | Rạp và địa điểm. |
+| `data/theaters.json` | Phòng và kích thước sơ đồ ghế. |
+| `data/showings.json` | Phim, phòng và giờ của từng suất. |
+| `data/bookings.json` | Lượt đặt và danh sách ghế của từng lượt. |
 
 ## Kiểm thử
 

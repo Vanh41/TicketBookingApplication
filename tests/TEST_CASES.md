@@ -2,14 +2,14 @@
 
 Rubric có 11 mục, tổng 20 điểm cho nhóm hai người. Theo cách tính của đề, nhóm đạt 20/20 thì tương ứng 10/10 mỗi người. Phần demo bên dưới đi qua cả 11 mục. Các tình huống biên có mã ca riêng để chạy lại và đối chiếu kết quả.
 
-Kiến trúc và hành vi tham chiếu gồm CLI qua TCP, một luồng xử lý cho mỗi client, SQLite, JSON Lines UTF-8, ba vai trò và giao dịch đặt ghế. Luồng Buyer kết thúc bằng mã đặt chỗ, theo phạm vi ghi trong thiết kế. [Slide thiết kế và speaker notes](../IT4062_Design_Review_HUST_style.pptx)
+Kiến trúc và hành vi tham chiếu gồm CLI qua TCP, một luồng xử lý cho mỗi client, tệp JSON, JSON Lines UTF-8, ba vai trò và giao dịch đặt ghế. Luồng Buyer kết thúc bằng mã đặt chỗ, theo phạm vi ghi trong thiết kế. [Slide thiết kế và speaker notes](../IT4062_Design_Review_HUST_style.pptx)
 
 ## Đối chiếu bài giảng trong thư mục `slide`
 
 | Bài giảng | Phần hiện thực trong đồ án | Ca kiểm chứng |
 | --- | --- | --- |
 | [Chapter 3, trang 7–10](<../slide/Chapter 3 IT4062.pptx>) và [Chapter 4, trang 4–18](<../slide/Chapter 4 IT4062.pptx>) | Client gọi `socket` và `connect`. Server gọi `socket`, `bind`, `listen` và `accept`. Hai phía dùng `send`, `recv` và `close` để trao đổi qua TCP. | 01, 02, 38, 43, 47 |
-| [Chapter 6, trang 3–12](<../slide/Chapter 6 IT4062.pptx>) và [Lecture Notes, mục 3.4](<../slide/IT4062 Lecture Notes 2025-2026.pdf#page=70>) | Server tạo một `pthread` cho mỗi kết nối. Mutex bảo vệ thao tác ghi log. Giao dịch SQLite bảo vệ dữ liệu ghế khi hai luồng cùng đặt vé. | 06, 28, 33, 35 |
+| [Chapter 6, trang 3–12](<../slide/Chapter 6 IT4062.pptx>) và [Lecture Notes, mục 3.4](<../slide/IT4062 Lecture Notes 2025-2026.pdf#page=70>) | Server tạo một `pthread` cho mỗi kết nối. Mutex bảo vệ thao tác ghi log và giữ cả bước đọc, kiểm tra và ghi dữ liệu khi hai luồng cùng đặt vé. | 06, 28, 33, 35 |
 | [Chapter 7, trang 5–7](<../slide/Chapter 7 IT4062.pptx>) | Mỗi luồng đọc socket theo kiểu blocking. Khi một client chờ nhập lệnh, các kết nối khác vẫn có luồng xử lý riêng. | 01, 02, 33 |
 | [Lecture Notes, mục 4.3](<../slide/IT4062 Lecture Notes 2025-2026.pdf#page=112>) | Giao thức ứng dụng dạng text, có phiên theo kết nối và dùng mô hình request–response. Đồ án chọn JSON Lines với LF làm ranh giới thông điệp. Bộ đệm xử lý cả trường hợp một request đến qua nhiều lần `recv` và nhiều request đến cùng lúc. | 02–06, 08, 10 |
 
@@ -25,7 +25,7 @@ Chạy từ thư mục dự án với Python 3, trình biên dịch C và các t
 make test
 ```
 
-Bộ test chạy **47 ca** qua TCP IPv4 trên localhost. Mỗi ca có cơ sở dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn SQLite. Kết quả mong đợi là `Ran 47 tests` và `OK`.
+Bộ test chạy **47 ca** qua TCP IPv4 trên localhost. Mỗi ca có cơ sở dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 47 tests` và `OK`.
 
 Có thể chạy riêng một ca bằng tên in ra khi chạy bộ test.
 
@@ -170,14 +170,7 @@ grep -E 'CONNECT|RECV|SEND' "$demo_dir/data/server.log" | tail -n 24
 grep 'action=LOGIN' "$demo_dir/data/server.log"
 ```
 
-Log có `RECV`, `SEND`, ID, action, trạng thái phản hồi và mã lỗi khi có. Mật khẩu trong dòng đăng nhập hiện `<redacted>`. Nếu có lệnh `sqlite3`, có thể đối chiếu mô tả phim và các ghế của suất #2.
-
-```bash
-sqlite3 "$demo_dir/data/tickets.sqlite3" \
-  'SELECT title,description,duration FROM movies ORDER BY id;'
-sqlite3 "$demo_dir/data/tickets.sqlite3" \
-  'SELECT showing_id,seat,booking_id FROM booked_seats WHERE showing_id=2 ORDER BY seat;'
-```
+Log có `RECV`, `SEND`, ID, action, trạng thái phản hồi và mã lỗi khi có. Mật khẩu trong dòng đăng nhập hiện `<redacted>`. Mở `$demo_dir/data/movies.json` để đối chiếu mô tả phim và `$demo_dir/data/bookings.json` để xem `showing_id` cùng mảng `seats` của từng lượt đặt.
 
 Kết quả suất #2 có A1, A2 cùng mã đặt chỗ và B1 có mã khác. Dừng server bằng Ctrl+C, khởi động lại trong cùng thư mục rồi kết nối client mới và đăng nhập lại. `seats 2` vẫn hiển thị A1, A2 và B1 đã đặt.
 
@@ -189,7 +182,7 @@ Kết quả suất #2 có A1, A2 cùng mã đặt chỗ và B1 có mã khác. D�
 
 | Nội dung | Hành vi hiện tại | Ca kiểm thử |
 | --- | --- | --- |
-| Quy tắc một ghế cho mỗi suất | Nhãn ghế lấy từ số hàng và cột của phòng. SQLite giữ khóa duy nhất theo cặp suất và nhãn ghế. Một lượt chọn nhiều ghế chỉ được xác nhận khi cả lượt ghi thành công. | 29–33, 36 |
+| Quy tắc một ghế cho mỗi suất | Nhãn ghế lấy từ số hàng và cột của phòng. Server kiểm tra cặp suất và nhãn ghế dưới mutex. Một lượt chọn nhiều ghế chỉ được xác nhận khi cả lượt ghi thành công. | 29–33, 36 |
 | Khám phá phòng và lịch | Manager dùng `LIST_THEATERS` và các thao tác đọc danh mục. Server phân quyền dựa trên role hiện tại của tài khoản. | 10, 21, 45 |
 | Kích cỡ frame 4096 byte | Danh sách dài có `after_id` và `next_after_id`. Frame lỗi không đọc được ID thì phản hồi `id: null`. | 03–05, 20 |
 | Sơ đồ cũ sau khi quản lý đổi lịch | `GET_SEATS` trả phòng và giờ hiện tại. CLI gửi lại trong `expected_showing`. Kiểm tra và cấp ghế cùng giao dịch. | 34, 35, 42 |
@@ -221,8 +214,8 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 09 | Khởi tạo admin với mật khẩu ngắn, chạy lại với thông tin đúng, rồi yêu cầu khởi tạo admin thứ hai. | Lệnh đầu thoát lỗi. Các lần sau kết thúc với đúng một admin. Tài khoản ban đầu đăng nhập được. |
 | 10 | Admin đổi một tài khoản đang kết nối từ Buyer → Manager → Admin → Buyer. Gửi lệnh của từng role ngay sau mỗi lần đổi. | Server áp dụng quyền mới trên kết nối đang mở. Lệnh ngoài quyền trả `PERMISSION_DENIED`. |
 | 11 | Admin tạo tài khoản trùng tên, gửi role sai, ID sai hoặc không tồn tại và thử hạ quyền admin cuối. | Trả `USERNAME_TAKEN`, `INVALID_REQUEST`, `NOT_FOUND` hoặc `PERMISSION_DENIED`. Admin cuối vẫn tồn tại. |
-| 12 | Tạo hai tài khoản cùng mật khẩu và đọc SQLite. | Hai salt 16 byte và hai hash 32 byte khác nhau. Tệp SQLite không chứa chuỗi mật khẩu đó. |
-| 13 | Hai client cùng đăng ký một username. | Chỉ một thành công. Yêu cầu kia trả `USERNAME_TAKEN`. SQLite có đúng một tài khoản. |
+| 12 | Tạo hai tài khoản cùng mật khẩu và đọc tệp JSON. | Hai salt 16 byte và hai hash 32 byte khác nhau, lưu ở dạng hex. Tệp JSON không chứa chuỗi mật khẩu đó. |
+| 13 | Hai client cùng đăng ký một username. | Chỉ một thành công. Yêu cầu kia trả `USERNAME_TAKEN`. Tệp JSON có đúng một tài khoản. |
 | 14 | Hai admin đồng thời hạ quyền của nhau. | Một thay đổi thành công, một yêu cầu trả `PERMISSION_DENIED`. Còn đúng một admin. |
 | 45 | Thử toàn bộ 14 action trên Guest, Buyer, Manager và Admin. Gửi payload rỗng để tách kiểm tra quyền khỏi kiểm tra dữ liệu. | Guest gọi lệnh cần đăng nhập nhận `NOT_LOGGED_IN`. Role sai nhận `PERMISSION_DENIED`. Role hợp lệ tới được bước xử lý action. |
 
@@ -230,7 +223,7 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 
 | ID | Thao tác hoặc đầu vào | Kết quả mong đợi |
 | --- | --- | --- |
-| 15 | Thêm phim ở hai biên. Tên 1 và 100 ký tự, thể loại 1 và 30, mô tả 0 và 500, thời lượng 1 và 500 phút. | Cả hai được thêm. SQLite lưu đúng từng trường, kể cả chuỗi Unicode. |
+| 15 | Thêm phim ở hai biên. Tên 1 và 100 ký tự, thể loại 1 và 30, mô tả 0 và 500, thời lượng 1 và 500 phút. | Cả hai được thêm. Tệp JSON lưu đúng từng trường, kể cả chuỗi Unicode. |
 | 16 | Thêm phim thiếu trường, tên hoặc thể loại rỗng, chuỗi vượt giới hạn, thời lượng sai kiểu hoặc ngoài khoảng, chuỗi chứa NUL hoặc ký tự điều khiển. | Trả `INVALID_REQUEST`. Bảng phim vẫn trống. |
 | 17 | Tìm một phần tên tiếng Việt với hoa thường khác nhau, chuỗi chứa `%_`, chuỗi không khớp và từ khóa sai kiểu hoặc độ dài. | Khớp theo chuỗi con, không phân biệt hoa thường. Ký tự `%_` được xử lý như ký tự thường. Có danh sách rỗng hoặc lỗi hợp lệ khi tương ứng. |
 | 18 | Duyệt với thể loại, địa điểm, ngày, giờ riêng lẻ, kết hợp cả bốn, không có bộ lọc và tổ hợp không có kết quả. Liệt kê theo ID phim. | Các bộ lọc kết hợp theo AND. Dữ liệu trả về đúng suất. |
@@ -248,7 +241,7 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 25 | Batch có slot hợp lệ trước, theo sau là slot trùng hoặc phòng không tồn tại. | Toàn bộ batch rollback. Sau đó có thể gửi lại batch hợp lệ. |
 | 26 | Sửa giờ, sửa phòng, sửa cả hai. Thử bỏ trống thay đổi, gửi giá trị sai, chuyển sang phòng không có hoặc lịch trùng. | Chỉ cập nhật hợp lệ làm đổi dữ liệu. Lỗi giữ nguyên phòng và giờ cũ. |
 | 27 | Đặt ghế rồi yêu cầu đổi giờ hoặc phòng của suất. | Cả hai yêu cầu trả `SHOWING_HAS_BOOKINGS`. Suất giữ lịch cũ. |
-| 28 | Hai manager cùng tạo hai suất chồng giờ tại một phòng. | Một yêu cầu thành công, một yêu cầu trả `SHOWING_CONFLICT`. SQLite chỉ có một suất. |
+| 28 | Hai manager cùng tạo hai suất chồng giờ tại một phòng. | Một yêu cầu thành công, một yêu cầu trả `SHOWING_CONFLICT`. Tệp JSON chỉ có một suất. |
 
 ## Sơ đồ ghế và đặt vé
 
@@ -260,8 +253,8 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 32 | Đặt A2. Client khác yêu cầu A1, A2, A3, rồi thử lại A1 và A3. Gửi lại yêu cầu đã thành công. | Lần đầu trả `SEAT_UNAVAILABLE`. A1 được rollback, A3 chưa được ghi. Lần thử lại A1 và A3 thành công. Gửi lại hai ghế đó trả `SEAT_UNAVAILABLE` và không tạo thêm lượt đặt. |
 | 33 | Hai client đồng thời yêu cầu A1/A2 và A3/A2. Sau đó mỗi client đặt một ghế khác nhau. | Yêu cầu chồng ghế chỉ có một bên thành công. Hai yêu cầu tách ghế cùng thành công. Số booking và ghế khớp. |
 | 34 | Xem sơ đồ, đổi lịch, đặt bằng thông tin suất cũ, rồi mở lại sơ đồ. Thử client gửi snapshot sai định dạng. | Snapshot cũ trả `SHOWING_CHANGED` và không tạo booking. Snapshot sai trả `INVALID_REQUEST`. Snapshot mới đặt được. |
-| 35 | Buyer đặt ghế từ sơ đồ hiện tại đúng lúc Manager đổi phòng của cùng suất. | Nếu đặt trước thì đổi phòng trả `SHOWING_HAS_BOOKINGS`. Nếu đổi phòng trước thì đặt trả `SHOWING_CHANGED`. SQLite phản ánh đúng giao dịch thắng. |
-| 36 | Cho SQLite phát sinh lỗi khi ghi ghế thứ hai của một booking, sau đó bỏ lỗi và gửi lại. | Trả `INTERNAL_ERROR`, rollback cả ghế thứ nhất và booking. Lần thử lại thành công. |
+| 35 | Buyer đặt ghế từ sơ đồ hiện tại đúng lúc Manager đổi phòng của cùng suất. | Nếu đặt trước thì đổi phòng trả `SHOWING_HAS_BOOKINGS`. Nếu đổi phòng trước thì đặt trả `SHOWING_CHANGED`. Tệp JSON phản ánh đúng giao dịch thắng. |
+| 36 | Tắt quyền tạo tệp trong thư mục dữ liệu, thử đặt vé rồi khôi phục quyền và gửi lại. | Trả `INTERNAL_ERROR` và giữ nguyên tệp đặt vé. Lần thử lại thành công. |
 | 37 | Thêm dữ liệu, đăng ký, đặt ghế rồi khởi động lại server và đăng nhập lại. | Phiên cũ hết hiệu lực, tài khoản, phim, suất, mã và ghế đã đặt vẫn còn. |
 | 44 | Đặt đủ 32 ghế của một suất ở phòng 4×8, thử đặt thêm A1 và mở lại bằng CLI. | GET_SEATS trả đủ 32 ghế đã đặt. BOOK_TICKETS trả `SEAT_UNAVAILABLE`. CLI hiển thị toàn `XX` và báo hết ghế. |
 

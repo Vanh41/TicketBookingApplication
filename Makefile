@@ -5,14 +5,14 @@ BIN_DIR ?= bin
 PYTHON ?= python3
 
 BREW_PREFIX := $(if $(wildcard /opt/homebrew/include/json-c/json.h),/opt/homebrew)
-JSON_CFLAGS ?= $(shell pkg-config --cflags json-c 2>/dev/null || $(if $(BREW_PREFIX),echo -I$(BREW_PREFIX)/include))
+JSON_CFLAGS ?= $(shell pkg-config --cflags json-c 2>/dev/null || $(if $(BREW_PREFIX),echo -I$(BREW_PREFIX)/include,true))
 JSON_LIBS ?= $(shell pkg-config --libs json-c 2>/dev/null || echo $(if $(BREW_PREFIX),-L$(BREW_PREFIX)/lib) -ljson-c)
-CRYPTO_CFLAGS ?= $(shell pkg-config --cflags libcrypto 2>/dev/null || $(if $(BREW_PREFIX),echo -I$(BREW_PREFIX)/opt/openssl@3/include))
+CRYPTO_CFLAGS ?= $(shell pkg-config --cflags libcrypto 2>/dev/null || $(if $(BREW_PREFIX),echo -I$(BREW_PREFIX)/opt/openssl@3/include,true))
 CRYPTO_LIBS ?= $(shell pkg-config --libs libcrypto 2>/dev/null || echo $(if $(BREW_PREFIX),-L$(BREW_PREFIX)/opt/openssl@3/lib) -lcrypto)
 
 NETWORK = src/common/network.c src/common/ticket_protocol.c
 SERVER = src/server/main.c src/server/request_handler.c \
-         src/server/ticket_db.c src/server/ticket_auth.c \
+         src/server/ticket_store.c src/server/ticket_auth.c \
          src/server/ticket_catalog.c src/server/ticket_booking.c src/common/utils.c $(NETWORK)
 CLIENT = src/client/main.c src/client/ticket_cli.c $(NETWORK)
 HEADERS = $(wildcard include/*.h)
@@ -26,7 +26,7 @@ $(BIN_DIR):
 	mkdir -p "$@"
 
 $(BIN_DIR)/server: $(SERVER) $(HEADERS) src/server/ticket_server.h | $(BIN_DIR)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(JSON_CFLAGS) $(CRYPTO_CFLAGS) -pthread -o "$@" $(SERVER) $(JSON_LIBS) $(CRYPTO_LIBS) -lsqlite3
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(JSON_CFLAGS) $(CRYPTO_CFLAGS) -pthread -o "$@" $(SERVER) $(JSON_LIBS) $(CRYPTO_LIBS)
 
 $(BIN_DIR)/client: $(CLIENT) $(HEADERS) | $(BIN_DIR)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(JSON_CFLAGS) -o "$@" $(CLIENT) $(JSON_LIBS)
