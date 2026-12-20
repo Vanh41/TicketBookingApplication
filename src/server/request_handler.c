@@ -66,32 +66,23 @@ static TicketResult authorize(TicketSession *session, const Action *action)
         return ticket_error("NOT_LOGGED_IN", "Log in to use this action.");
     }
 
-    sqlite3_stmt *stmt;
-    if (sqlite3_prepare_v2(session->db, "SELECT role FROM users WHERE id=?", -1, &stmt, NULL) != SQLITE_OK)
-        return ticket_db_error(session->db);
-
-    sqlite3_bind_int(stmt, 1, session->user_id);
-    int rc = sqlite3_step(stmt);
-    TicketResult result = {0};
-    if (rc == SQLITE_ROW) {
-        Role role = role_from_text((const char *)sqlite3_column_text(stmt, 0));
-        if (!(action->roles & role))
-            result = ticket_error("PERMISSION_DENIED", "Your role cannot use this action.");
-    } else if (rc == SQLITE_DONE) {
+    struct json_object *user = ticket_find(session->store, "users", session->user_id);
+    if (!user) {
         session->user_id = 0;
-        result = ticket_error("NOT_LOGGED_IN", "Log in to use this action.");
-    } else {
-        result = ticket_db_error(session->db);
+        return ticket_error("NOT_LOGGED_IN", "Log in to use this action.");
     }
-    sqlite3_finalize(stmt);
-    return result;
+    Role role = role_from_text(ticket_string(user, "role"));
+    if (!(action->roles & role))
+        return ticket_error("PERMISSION_DENIED", "Your role cannot use this action.");
+    return (TicketResult){0};
 }
 
-static int send_result(int fd, int id, TicketResult result)
+static int send_result(int fd, int id, const char *action_name, TicketResult result)
 {
+    const char *status = result.code ? "ERROR" : "OK";
     struct json_object *response = json_object_new_object();
     json_object_object_add(response, "id", id ? json_object_new_int(id) : NULL);
-    json_object_object_add(response, "status", json_object_new_string(result.code ? "ERROR" : "OK"));
+    json_object_object_add(response, "status", json_object_new_string(status));
     if (result.code) {
         struct json_object *error = json_object_new_object();
         json_object_object_add(error, "code", json_object_new_string(result.code));
@@ -101,15 +92,16 @@ static int send_result(int fd, int id, TicketResult result)
         json_object_object_add(response, "data", result.data);
     }
 
-    char message[TICKET_MESSAGE_MAX + 64];
-    snprintf(message, sizeof(message), "SEND fd=%d %s",
-             fd, json_object_to_json_string_ext(response, JSON_C_TO_STRING_PLAIN));
-    log_record(message);
     int sent = ticket_send_json(fd, response);
-    if (sent != 0) {
-        snprintf(message, sizeof(message), "SEND_FAILED fd=%d id=%d", fd, id);
+    char message[TICKET_MESSAGE_MAX + 128];
+    snprintf(message, sizeof(message), "%s fd=%d id=%d action=%s status=%s code=%s response=%s",
+             sent == 0 ? "SEND" : "SEND_FAILED", fd, id, action_name, status,
+             result.code ? result.code : "-", json_object_to_json_string_ext(response, JSON_C_TO_STRING_PLAIN));
+    /* The console already shows each frame (trace_frame), so only a failed send goes there too. */
+    if (sent == 0)
+        log_record(message);
+    else
         log_activity(message);
-    }
     json_object_put(response);
     return sent;
 }
@@ -136,19 +128,15 @@ static struct json_object *redact_passwords(struct json_object *value)
     return json_object_get(value);
 }
 
-static void log_request(int fd, int id, const Action *action, struct json_object *data)
+static void log_request(int fd, int id, const char *action_name, int user_id, struct json_object *data)
 {
-    char message[TICKET_MESSAGE_MAX + 64];
-    if (action && json_object_is_type(data, json_type_object)) {
-        struct json_object *safe = redact_passwords(data);
-        snprintf(message, sizeof(message), "RECV fd=%d id=%d action=%s data=%s",
-                 fd, id, action->name, json_object_to_json_string_ext(safe, JSON_C_TO_STRING_PLAIN));
-        json_object_put(safe);
-    } else {
-        snprintf(message, sizeof(message), "RECV fd=%d id=%d action=%s data=<omitted>",
-                 fd, id, action ? action->name : "<invalid or unknown>");
-    }
+    char message[TICKET_MESSAGE_MAX + 128];
+    struct json_object *safe = json_object_is_type(data, json_type_object) ? redact_passwords(data) : NULL;
+    const char *payload = safe ? json_object_to_json_string_ext(safe, JSON_C_TO_STRING_PLAIN) : "<omitted>";
+    snprintf(message, sizeof(message), "RECV fd=%d id=%d action=%s user_id=%d data=%s",
+             fd, id, action_name, user_id, payload);
     log_record(message);
+    json_object_put(safe);
 }
 
 int ticket_handle_request(TicketSession *session, int fd, const char *line, size_t length)
@@ -158,7 +146,8 @@ int ticket_handle_request(TicketSession *session, int fd, const char *line, size
     const char *name = ticket_text(ticket_field(request, "action"));
     struct json_object *data = ticket_field(request, "data");
     const Action *action = find_action(name);
-    log_request(fd, id, action, data);
+    const char *action_name = action ? action->name : "-";
+    log_request(fd, id, action_name, session->user_id, action ? data : NULL);
 
     TicketResult result;
     if (!id || !name || !json_object_is_type(data, json_type_object)) {
@@ -166,19 +155,28 @@ int ticket_handle_request(TicketSession *session, int fd, const char *line, size
     } else if (!action) {
         result = ticket_error("UNKNOWN_ACTION", "Unknown action.");
     } else {
-        result = authorize(session, action);
-        if (!result.code)
-            result = action->handle(session, data);
+        TicketStore store;
+        if (ticket_store_open(&store, false) != 0) {
+            result = ticket_store_error();
+        } else {
+            session->store = &store;
+            result = authorize(session, action);
+            if (!result.code)
+                result = action->handle(session, data);
+            result = ticket_store_finish(&store, result);
+            session->store = NULL;
+        }
     }
     json_object_put(request);
-    return send_result(fd, id, result);
+    return send_result(fd, id, action_name, result);
 }
 
 int ticket_reject_large_request(int fd)
 {
     char message[96];
-    snprintf(message, sizeof(message), "RECV fd=%d message exceeds %d bytes", fd, TICKET_MESSAGE_MAX);
+    snprintf(message, sizeof(message), "RECV fd=%d id=0 action=- data=<omitted> reason=MESSAGE_TOO_LARGE limit=%d",
+             fd, TICKET_MESSAGE_MAX);
     log_record(message);
     snprintf(message, sizeof(message), "The message exceeds %d bytes.", TICKET_MESSAGE_MAX);
-    return send_result(fd, 0, ticket_error("MESSAGE_TOO_LARGE", message));
+    return send_result(fd, 0, "-", ticket_error("MESSAGE_TOO_LARGE", message));
 }

@@ -3,7 +3,6 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
-#include <stdio.h>
 #include <string.h>
 #include <wchar.h>
 #include <wctype.h>
@@ -58,79 +57,81 @@ static TicketResult user_with_role(int user_id, const char *role)
     return result;
 }
 
-static TicketResult insert_user(sqlite3 *db, const char *username, const char *password,
-                                const char *role)
+static struct json_object *find_username(TicketStore *store, const char *username)
 {
-    unsigned char salt[SALT_BYTES], hash[HASH_BYTES];
-    if (!valid_username(username) || !valid_password(password) || !valid_role(role))
-        return ticket_invalid("Expected a 3–20 character username, a 6–32 character password without spaces, and a valid role.");
-
-    if (RAND_bytes(salt, sizeof(salt)) != 1 || !hash_password(password, salt, hash))
-        return ticket_error("INTERNAL_ERROR", "Could not hash the password.");
-
-    sqlite3_stmt *stmt;
-    if (sqlite3_prepare_v2(db,
-            "INSERT OR IGNORE INTO users(username,password_hash,salt,role) VALUES(?,?,?,?)",
-            -1, &stmt, NULL) != SQLITE_OK) {
-        OPENSSL_cleanse(hash, sizeof(hash));
-        return ticket_db_error(db);
+    struct json_object *users = ticket_rows(store, "users");
+    size_t count = json_object_array_length(users);
+    for (size_t i = 0; i < count; i++) {
+        struct json_object *user = json_object_array_get_idx(users, i);
+        if (!strcmp(username, ticket_string(user, "username")))
+            return user;
     }
-
-    sqlite3_bind_text(stmt, 1, username, -1, SQLITE_STATIC);
-    sqlite3_bind_blob(stmt, 2, hash, sizeof(hash), SQLITE_STATIC);
-    sqlite3_bind_blob(stmt, 3, salt, sizeof(salt), SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 4, role, -1, SQLITE_STATIC);
-    int rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-    OPENSSL_cleanse(hash, sizeof(hash));
-    if (rc != SQLITE_DONE)
-        return ticket_db_error(db);
-    if (sqlite3_changes(db) == 0)
-        return ticket_error("USERNAME_TAKEN", "That username already exists.");
-    return ticket_created("user_id", (int)sqlite3_last_insert_rowid(db));
+    return NULL;
 }
 
-int ticket_bootstrap_admin(sqlite3 *db, const char *username, const char *password)
+static int count_admins(TicketStore *store)
 {
-    if (sqlite3_exec(db, "BEGIN IMMEDIATE", NULL, NULL, NULL) != SQLITE_OK) {
-        ticket_db_error(db);
-        return -1;
+    int admins = 0;
+    struct json_object *users = ticket_rows(store, "users");
+    size_t count = json_object_array_length(users);
+    for (size_t i = 0; i < count; i++) {
+        if (!strcmp(ticket_string(json_object_array_get_idx(users, i), "role"), "ADMIN"))
+            admins++;
     }
+    return admins;
+}
 
-    sqlite3_stmt *stmt;
-    TicketResult result;
-    if (sqlite3_prepare_v2(db, "SELECT 1 FROM users WHERE role='ADMIN' LIMIT 1",
-                           -1, &stmt, NULL) != SQLITE_OK) {
-        result = ticket_db_error(db);
-    } else {
-        int rc = sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-        if (rc == SQLITE_ROW)
-            result = ticket_ok(NULL);
-        else if (rc != SQLITE_DONE)
-            result = ticket_db_error(db);
-        else
-            result = insert_user(db, username, password, "ADMIN");
-    }
+static TicketResult insert_user(TicketStore *store, const char *username, const char *password,
+                                const char *role)
+{
+    if (!valid_username(username) || !valid_password(password) || !valid_role(role))
+        return ticket_invalid("Expected a 3–20 character username, a 6–32 character password without spaces, and a valid role.");
+    if (find_username(store, username))
+        return ticket_error("USERNAME_TAKEN", "That username already exists.");
 
-    result = ticket_commit(db, result);
-    if (result.code)
-        fprintf(stderr, "Admin setup: %s\n", result.message);
-    json_object_put(result.data);
-    return result.code ? -1 : 0;
+    unsigned char salt[SALT_BYTES], hash[HASH_BYTES];
+    char salt_hex[2 * SALT_BYTES + 1], hash_hex[2 * HASH_BYTES + 1];
+    int encoded = RAND_bytes(salt, sizeof(salt)) == 1 && hash_password(password, salt, hash) &&
+        OPENSSL_buf2hexstr_ex(salt_hex, sizeof(salt_hex), NULL, salt, sizeof(salt), '\0') == 1 &&
+        OPENSSL_buf2hexstr_ex(hash_hex, sizeof(hash_hex), NULL, hash, sizeof(hash), '\0') == 1;
+    OPENSSL_cleanse(hash, sizeof(hash));
+    if (!encoded)
+        return ticket_error("INTERNAL_ERROR", "Could not hash the password.");
+
+    struct json_object *user = json_object_new_object();
+    ticket_put_text(user, "username", username);
+    ticket_put_text(user, "role", role);
+    ticket_put_text(user, "salt", salt_hex);
+    ticket_put_text(user, "password_hash", hash_hex);
+    OPENSSL_cleanse(hash_hex, sizeof(hash_hex));
+    int id = ticket_append(store, "users", user);
+    return id ? ticket_created("user_id", id) : ticket_store_error();
+}
+
+TicketResult ticket_bootstrap_admin(TicketStore *store, const char *username, const char *password)
+{
+    if (count_admins(store))
+        return ticket_ok(NULL);
+    return insert_user(store, username, password, "ADMIN");
 }
 
 TicketResult ticket_register(TicketSession *session, struct json_object *data)
 {
-    return insert_user(session->db, ticket_text(ticket_field(data, "username")),
+    return insert_user(session->store, ticket_text(ticket_field(data, "username")),
                        ticket_text(ticket_field(data, "password")), "BUYER");
 }
 
 TicketResult ticket_create_user(TicketSession *session, struct json_object *data)
 {
-    return insert_user(session->db, ticket_text(ticket_field(data, "username")),
+    return insert_user(session->store, ticket_text(ticket_field(data, "username")),
                        ticket_text(ticket_field(data, "password")),
                        ticket_text(ticket_field(data, "role")));
+}
+
+static int decode_hex(const char *text, unsigned char *bytes, size_t length)
+{
+    size_t decoded;
+    return OPENSSL_hexstr2buf_ex(bytes, length, &decoded, text, '\0') == 1 && decoded == length;
 }
 
 TicketResult ticket_login(TicketSession *session, struct json_object *data)
@@ -140,33 +141,24 @@ TicketResult ticket_login(TicketSession *session, struct json_object *data)
     if (!valid_username(username) || !valid_password(password))
         return ticket_invalid("Expected a valid username and password.");
 
-    sqlite3_stmt *stmt;
-    if (sqlite3_prepare_v2(session->db,
-            "SELECT id,password_hash,salt,role FROM users WHERE username=?",
-            -1, &stmt, NULL) != SQLITE_OK)
-        return ticket_db_error(session->db);
-
-    sqlite3_bind_text(stmt, 1, username, -1, SQLITE_STATIC);
-    int rc = sqlite3_step(stmt);
-    unsigned char hash[HASH_BYTES];
-    static const unsigned char dummy_salt[SALT_BYTES];
-    TicketResult result = ticket_error("INVALID_CREDENTIALS", "Invalid username or password.");
-    if (rc == SQLITE_ROW && sqlite3_column_bytes(stmt, 1) == HASH_BYTES &&
-        sqlite3_column_bytes(stmt, 2) == SALT_BYTES) {
-        if (!hash_password(password, sqlite3_column_blob(stmt, 2), hash)) {
-            result = ticket_error("INTERNAL_ERROR", "Could not verify the password.");
-        } else if (CRYPTO_memcmp(hash, sqlite3_column_blob(stmt, 1), HASH_BYTES) == 0) {
-            session->user_id = sqlite3_column_int(stmt, 0);
-            result = user_with_role(session->user_id, (const char *)sqlite3_column_text(stmt, 3));
-        }
-    } else if (rc == SQLITE_DONE) {
-        hash_password(password, dummy_salt, hash);
-    } else {
-        result = ticket_db_error(session->db);
+    struct json_object *user = find_username(session->store, username);
+    unsigned char salt[SALT_BYTES] = {0}, stored_hash[HASH_BYTES], hash[HASH_BYTES];
+    if (user && (!decode_hex(ticket_string(user, "salt"), salt, sizeof(salt)) ||
+                 !decode_hex(ticket_string(user, "password_hash"), stored_hash, sizeof(stored_hash)) ||
+                 !valid_role(ticket_string(user, "role")))) {
+        OPENSSL_cleanse(stored_hash, sizeof(stored_hash));
+        return ticket_store_error();
     }
 
+    TicketResult result = ticket_error("INVALID_CREDENTIALS", "Invalid username or password.");
+    if (!hash_password(password, salt, hash)) {
+        result = ticket_error("INTERNAL_ERROR", "Could not verify the password.");
+    } else if (user && CRYPTO_memcmp(hash, stored_hash, HASH_BYTES) == 0) {
+        session->user_id = ticket_number(user, "id");
+        result = user_with_role(session->user_id, ticket_string(user, "role"));
+    }
     OPENSSL_cleanse(hash, sizeof(hash));
-    sqlite3_finalize(stmt);
+    OPENSSL_cleanse(stored_hash, sizeof(stored_hash));
     return result;
 }
 
@@ -184,31 +176,17 @@ TicketResult ticket_set_role(TicketSession *session, struct json_object *data)
     if (!id || !valid_role(role))
         return ticket_invalid("Expected user_id and new_role (BUYER, MANAGER, or ADMIN).");
 
-    sqlite3 *db = session->db;
-    sqlite3_stmt *stmt;
-    if (sqlite3_prepare_v2(db,
-            "UPDATE users SET role=?1 WHERE id=?2 AND "
-            "(role<>'ADMIN' OR ?1='ADMIN' OR EXISTS(SELECT 1 FROM users WHERE role='ADMIN' AND id<>?2))",
-            -1, &stmt, NULL) != SQLITE_OK)
-        return ticket_db_error(db);
-
-    sqlite3_bind_text(stmt, 1, role, -1, SQLITE_STATIC);
-    sqlite3_bind_int(stmt, 2, id);
-    int rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-    if (rc != SQLITE_DONE)
-        return ticket_db_error(db);
-    if (sqlite3_changes(db))
-        return user_with_role(id, role);
-
-    if (sqlite3_prepare_v2(db, "SELECT 1 FROM users WHERE id=?", -1, &stmt, NULL) != SQLITE_OK)
-        return ticket_db_error(db);
-    sqlite3_bind_int(stmt, 1, id);
-    rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-    if (rc == SQLITE_ROW)
-        return ticket_error("PERMISSION_DENIED", "At least one admin account must remain.");
-    if (rc == SQLITE_DONE)
+    TicketStore *store = session->store;
+    struct json_object *user = ticket_find(store, "users", id);
+    if (!user)
         return ticket_error("NOT_FOUND", "User not found.");
-    return ticket_db_error(db);
+    const char *current_role = ticket_string(user, "role");
+    if (!strcmp(current_role, "ADMIN") && strcmp(role, "ADMIN") && count_admins(store) == 1)
+        return ticket_error("PERMISSION_DENIED", "At least one admin account must remain.");
+
+    if (strcmp(current_role, role)) {
+        ticket_put_text(user, "role", role);
+        store->dirty_collection = "users";
+    }
+    return user_with_role(id, role);
 }

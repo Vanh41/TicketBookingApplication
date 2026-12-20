@@ -31,29 +31,26 @@ static void *client_worker(void *argument)
 
     TicketSession session = {0};
     int fd = stream.fd;
-    if (ticket_open_db(&session.db) == 0) {
-        char line[TICKET_MESSAGE_MAX];
-        size_t length;
-        for (;;) {
-            int status = ticket_read_line(&stream, line, &length);
-            if (status == TICKET_READ_IDLE_TIMEOUT || status == TICKET_READ_FRAME_TIMEOUT) {
-                /* The protocol has no server-initiated message, so the server only
-                   records the reason and closes the connection. */
-                char message[96];
-                snprintf(message, sizeof(message), "TIMEOUT fd=%d %s", fd,
-                         status == TICKET_READ_IDLE_TIMEOUT ? "idle session" : "incomplete request");
-                log_activity(message);
-                break;
-            }
-            if (status == TICKET_READ_CLOSED || status == TICKET_READ_FAILED)
-                break;
-            int sent = status == TICKET_READ_TOO_LARGE
-                ? ticket_reject_large_request(fd)
-                : ticket_handle_request(&session, fd, line, length);
-            if (sent != 0)
-                break;
+    char line[TICKET_MESSAGE_MAX];
+    size_t length;
+    for (;;) {
+        int status = ticket_read_line(&stream, line, &length);
+        if (status == TICKET_READ_IDLE_TIMEOUT || status == TICKET_READ_FRAME_TIMEOUT) {
+            /* The protocol has no server-initiated message, so the server only
+               records the reason and closes the connection. */
+            char message[96];
+            snprintf(message, sizeof(message), "TIMEOUT fd=%d %s", fd,
+                     status == TICKET_READ_IDLE_TIMEOUT ? "idle session" : "incomplete request");
+            log_activity(message);
+            break;
         }
-        sqlite3_close(session.db);
+        if (status == TICKET_READ_CLOSED || status == TICKET_READ_FAILED)
+            break;
+        int sent = status == TICKET_READ_TOO_LARGE
+            ? ticket_reject_large_request(fd)
+            : ticket_handle_request(&session, fd, line, length);
+        if (sent != 0)
+            break;
     }
 
     char message[64];
@@ -62,6 +59,36 @@ static void *client_worker(void *argument)
     close(fd);
     atomic_fetch_sub(&active_clients, 1);
     return NULL;
+}
+
+static int initialize_admin(const char *username)
+{
+    log_activity("INIT_ADMIN status=STARTED");
+    const char *password = getenv("TICKET_ADMIN_PASSWORD");
+    if (!password)
+        password = getpass("Initial admin password: ");
+
+    TicketStore store;
+    TicketResult result = ticket_store_error();
+    if (ticket_store_open(&store, true) == 0)
+        result = ticket_store_finish(&store, ticket_bootstrap_admin(&store, username, password));
+    int user_id = ticket_id(ticket_field(result.data, "user_id"));
+    char message[128];
+    if (result.code) {
+        snprintf(message, sizeof(message), "INIT_ADMIN status=ERROR code=%s", result.code);
+        fprintf(stderr, "Admin setup: %s\n", result.message);
+    } else if (user_id) {
+        snprintf(message, sizeof(message), "INIT_ADMIN status=CREATED user_id=%d username=%s", user_id, username);
+    } else {
+        snprintf(message, sizeof(message), "INIT_ADMIN status=ALREADY_CONFIGURED");
+    }
+    log_activity(message);
+    json_object_put(result.data);
+    if (result.code)
+        return -1;
+
+    puts("An admin account is configured.");
+    return 0;
 }
 
 static int serve(int port)
@@ -198,20 +225,12 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    sqlite3 *db;
-    if (ticket_open_db(&db) != 0)
+    if (setup)
+        return initialize_admin(argv[2]) != 0;
+
+    TicketStore store;
+    if (ticket_store_open(&store, true) != 0)
         return 1;
-    int status = ticket_init_db(db);
-    if (status == 0 && setup) {
-        const char *password = getenv("TICKET_ADMIN_PASSWORD");
-        if (!password)
-            password = getpass("Initial admin password: ");
-        status = ticket_bootstrap_admin(db, argv[2], password);
-        if (status == 0)
-            puts("An admin account is configured.");
-    }
-    sqlite3_close(db);
-    if (status || setup)
-        return status != 0;
+    ticket_store_finish(&store, (TicketResult){0});
     return serve((int)port);
 }

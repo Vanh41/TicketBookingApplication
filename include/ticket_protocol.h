@@ -29,6 +29,8 @@ enum {
 int ticket_read_line(TicketStream *stream, char line[TICKET_MESSAGE_MAX], size_t *length);
 int ticket_send_json(int fd, struct json_object *object);
 struct json_object *ticket_parse_json(const char *line, size_t length);
+/* Parses a whole JSON document of any size in strict mode, accepting UTF-8 in strings. */
+struct json_object *ticket_parse_json_text(const char *text, size_t length);
 struct json_object *ticket_field(struct json_object *object, const char *name);
 const char *ticket_text(struct json_object *value);
 int ticket_id(struct json_object *value);

@@ -1,7 +1,7 @@
 """Integration tests for the movie ticket application over real localhost TCP."""
 
 import concurrent.futures
-import contextlib
+import fcntl
 import itertools
 import json
 import os
@@ -12,7 +12,6 @@ import select
 import signal
 from pathlib import Path
 import socket
-import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -180,15 +179,30 @@ class TicketTest(unittest.TestCase):
     def showing(self, manager, **slot):
         return self.showings(manager, self.movie(manager), self.slot(**slot))[0]
 
-    @contextlib.contextmanager
-    def database(self):
-        with contextlib.closing(sqlite3.connect(self.cwd / "data/tickets.sqlite3")) as db:
-            with db:
-                yield db
+    def store_file(self, collection):
+        return self.cwd / "data" / f"{collection}.json"
 
-    def records(self, sql, values=()):
-        with self.database() as db:
-            return db.execute(sql, values).fetchall()
+    def stored(self, collection):
+        return json.loads(self.store_file(collection).read_text(encoding="utf-8"))
+
+    def stored_row(self, collection, id_):
+        return next(row for row in self.stored(collection) if row["id"] == id_)
+
+    def stored_values(self, collection, *fields):
+        return [tuple(row[field] for field in fields) for row in self.stored(collection)]
+
+    def stored_seats(self):
+        return sorted((booking["id"], seat) for booking in self.stored("bookings") for seat in booking["seats"])
+
+    def edit_store(self, collection, change):
+        """Rewrites one JSON collection while no request runs; the server rereads it per request."""
+        path = self.store_file(collection)
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        rows = change(rows) or rows
+        rows.sort(key=lambda row: row["id"])
+        temporary = path.with_suffix(".edit")
+        temporary.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+        temporary.replace(path)
 
     def cli(self, *commands):
         return subprocess.run(
@@ -301,8 +315,8 @@ class NetworkTests(TicketTest):
     def test_06_log_requests_responses_and_redaction(self):
         conn = self.connect()
         hidden_extra = "nested_secret_1323"
-        self.ok(conn.call("REGISTER", username="log_user", password=SECRET,
-                          extra=[{"PASSWORD": hidden_extra}]))
+        user = self.ok(conn.call("REGISTER", username="log_user", password=SECRET,
+                                 extra=[{"PASSWORD": hidden_extra}]))
         self.ok(conn.call("LOGIN", username="log_user", password=SECRET))
         response = conn.call("BOOK_TICKETS", showing_id=999, seats=["A1", "A2"])
         self.error(response, "NOT_FOUND")
@@ -310,11 +324,13 @@ class NetworkTests(TicketTest):
         self.error(conn.receive(), "INVALID_REQUEST")
         self.ok(conn.call("LOGOUT"))
         log = (self.cwd / "data/server.log").read_text()
-        self.assertIn('action=BOOK_TICKETS data={"showing_id":999,"seats":["A1","A2"]}', log)
+        self.assertIn(f'id=3 action=BOOK_TICKETS user_id={user["user_id"]} '
+                      'data={"showing_id":999,"seats":["A1","A2"]}', log)
         self.assertIn('"password":"<redacted>"', log)
         self.assertIn('"PASSWORD":"<redacted>"', log)
-        self.assertRegex(log, r'SEND fd=\d+ \{"id":3,"status":"ERROR","error":\{"code":"NOT_FOUND"')
-        self.assertIn('"status":"OK"', log)
+        self.assertRegex(log, r'SEND fd=\d+ id=3 action=BOOK_TICKETS status=ERROR code=NOT_FOUND '
+                              r'response=\{"id":3,"status":"ERROR","error":\{"code":"NOT_FOUND"')
+        self.assertRegex(log, r'SEND fd=\d+ id=2 action=LOGIN status=OK code=- ')
         for password in (SECRET, hidden_extra, "invalid_secret_4523"):
             self.assertNotIn(password, log)
 
@@ -374,7 +390,7 @@ class NetworkTests(TicketTest):
         self.assertEqual(found["id"], 102)
         self.assertEqual(self.ok(found)["movies"],
                          [dict(id=movie, title=title, genre=payload["genre"], duration=120)])
-        self.assertEqual(self.records("SELECT title,description FROM movies"),
+        self.assertEqual(self.stored_values("movies", "title", "description"),
                          [(title, payload["description"])])
 
     def test_59_server_keeps_accepting_after_running_out_of_descriptors(self):
@@ -458,7 +474,7 @@ class AuthTests(TicketTest):
             self.assertEqual(self.ok(conn.call("LOGIN", username=username, password=password)),
                              {"role": "BUYER", "user_id": user_id})
             self.ok(conn.call("LOGOUT"))
-        self.assertEqual(self.records("SELECT count(*) FROM users"), [(3,)])
+        self.assertEqual(len(self.stored("users")), 3)
 
     def test_08_login_session_transitions(self):
         conn = self.connect()
@@ -481,10 +497,17 @@ class AuthTests(TicketTest):
     def test_09_admin_bootstrap_rejects_bad_input_and_is_idempotent(self):
         result = self.bootstrap(password="short")
         self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertEqual(self.records("SELECT count(*) FROM users"), [(0,)])
+        self.assertEqual(len(self.stored("users")), 0)
         self.assertEqual(self.bootstrap().returncode, 0)
         self.assertEqual(self.bootstrap("other_admin", "new_admin_password").returncode, 0)
-        self.assertEqual(self.records("SELECT username, role FROM users"), [("rootadmin", "ADMIN")])
+        self.assertEqual(self.stored_values("users", "username", "role"), [("rootadmin", "ADMIN")])
+        log = (self.cwd / "data/server.log").read_text()
+        self.assertEqual(log.count("INIT_ADMIN status=STARTED"), 3)
+        self.assertIn("INIT_ADMIN status=ERROR code=INVALID_REQUEST", log)
+        self.assertIn("INIT_ADMIN status=CREATED user_id=1 username=rootadmin", log)
+        self.assertIn("INIT_ADMIN status=ALREADY_CONFIGURED", log)
+        for password in ("short", SECRET, "new_admin_password"):
+            self.assertNotIn(password, log)
         conn = self.connect()
         self.error(conn.call("LOGIN", username="other_admin", password="new_admin_password"), "INVALID_CREDENTIALS")
         self.assertEqual(self.ok(conn.call("LOGIN", username="rootadmin", password=SECRET))["role"], "ADMIN")
@@ -519,16 +542,18 @@ class AuthTests(TicketTest):
         self.error(admin.call("CREATE_USER", username="rootadmin", password=SECRET, role="BUYER"), "USERNAME_TAKEN")
         self.error(admin.call("SET_ROLE", user_id=1, new_role="BUYER"), "PERMISSION_DENIED")
         self.ok(admin.call("SET_ROLE", user_id=1, new_role="ADMIN"))
-        self.assertEqual(self.records("SELECT role FROM users WHERE id=1"), [("ADMIN",)])
+        self.assertEqual(self.stored_row("users", 1)["role"], "ADMIN")
 
     def test_12_hashes_are_salted_and_unique(self):
         self.user()
         self.user()
-        rows = self.records("SELECT typeof(password_hash),length(password_hash),length(salt),password_hash,salt FROM users")
-        self.assertEqual([r[:3] for r in rows], [("blob", 32, 16), ("blob", 32, 16)])
-        self.assertNotEqual(rows[0][3], rows[1][3])
-        self.assertNotEqual(rows[0][4], rows[1][4])
-        self.assertNotIn(SECRET.encode(), (self.cwd / "data/tickets.sqlite3").read_bytes())
+        first, second = self.stored("users")
+        for row in (first, second):
+            self.assertEqual(len(bytes.fromhex(row["password_hash"])), 32)
+            self.assertEqual(len(bytes.fromhex(row["salt"])), 16)
+        self.assertNotEqual(first["password_hash"], second["password_hash"])
+        self.assertNotEqual(first["salt"], second["salt"])
+        self.assertNotIn(SECRET.encode(), self.store_file("users").read_bytes())
 
     def test_13_duplicate_concurrent_registration_has_one_winner(self):
         first, second = self.connect(), self.connect()
@@ -537,7 +562,7 @@ class AuthTests(TicketTest):
             for c in (first, second)
         ))
         self.assert_one_winner(results, "USERNAME_TAKEN")
-        self.assertEqual(self.records("SELECT username, role FROM users"), [("same_user", "BUYER")])
+        self.assertEqual(self.stored_values("users", "username", "role"), [("same_user", "BUYER")])
 
     def test_14_concurrent_demotion_keeps_one_admin(self):
         first = self.admin()
@@ -547,7 +572,7 @@ class AuthTests(TicketTest):
             lambda: second.call("SET_ROLE", user_id=1, new_role="BUYER"),
         )
         self.assert_one_winner(results, "PERMISSION_DENIED")
-        self.assertEqual(self.records("SELECT count(*) FROM users WHERE role='ADMIN'"), [(1,)])
+        self.assertEqual(sum(user["role"] == "ADMIN" for user in self.stored("users")), 1)
 
 
     def test_45_permission_matrix_for_all_actions(self):
@@ -593,7 +618,7 @@ class CatalogTests(TicketTest):
         manager = self.manager()
         short = self.movie(manager, title="A", genre="B", duration=1, description="")
         long = self.movie(manager, title="Đ" * 100, genre="ê" * 30, duration=500, description="ở" * 500)
-        self.assertEqual(self.records("SELECT id,title,genre,duration,description FROM movies ORDER BY id"),
+        self.assertEqual(self.stored_values("movies", "id", "title", "genre", "duration", "description"),
                          [(short, "A", "B", 1, ""), (long, "Đ" * 100, "ê" * 30, 500, "ở" * 500)])
 
     def test_16_invalid_movie_fields_have_no_side_effect(self):
@@ -612,7 +637,7 @@ class CatalogTests(TicketTest):
             data = valid.copy()
             data.pop(key)
             self.error(manager.call("ADD_MOVIE", **data), "INVALID_REQUEST")
-        self.assertEqual(self.records("SELECT count(*) FROM movies"), [(0,)])
+        self.assertEqual(len(self.stored("movies")), 0)
 
     def test_17_search_title_literal_case_insensitive_and_missing(self):
         manager = self.manager()
@@ -716,7 +741,7 @@ class ScheduleTests(TicketTest):
         slots = [self.slot(theater=1 + i % 4, starts_at=f"2030-02-{i + 1:02d} 18:00") for i in range(10)]
         result = self.showings(manager, movie, *slots)
         self.assertEqual(len(result), 10)
-        stored = self.records("SELECT id,movie_id,theater_id,starts_at FROM showings ORDER BY id")
+        stored = self.stored_values("showings", "id", "movie_id", "theater_id", "starts_at")
         self.assertEqual(stored, [(id_, movie, s["theater_id"], s["starts_at"]) for id_, s in zip(result, slots)])
         for values in ([], slots + [slots[0]], None, "slots", {}, [None], [{}], [self.slot(theater=0)]):
             with self.subTest(slots=values):
@@ -731,8 +756,7 @@ class ScheduleTests(TicketTest):
         self.error(manager.call("ADD_SHOWING", movie_id=999, slots=[self.slot()]), "NOT_FOUND")
         self.error(manager.call("ADD_SHOWING", movie_id=movie, slots=[self.slot(999)]), "NOT_FOUND")
         id_, = self.showings(manager, movie, self.slot(starts_at="2032-02-29 23:59"))
-        self.assertEqual(self.records("SELECT starts_at FROM showings WHERE id=?", (id_,)),
-                         [("2032-02-29 23:59",)])
+        self.assertEqual(self.stored_row("showings", id_)["starts_at"], "2032-02-29 23:59")
 
     def test_24_overlap_and_boundary_across_midnight(self):
         manager = self.manager()
@@ -742,7 +766,7 @@ class ScheduleTests(TicketTest):
             self.error(manager.call("ADD_SHOWING", movie_id=movie, slots=[self.slot(starts_at=stamp)]), "SHOWING_CONFLICT")
         self.showings(manager, movie, self.slot(starts_at=DATE + " 21:00"), self.slot(starts_at="2030-01-16 01:00"))
         self.showings(manager, movie, self.slot(2, DATE + " 23:00"))
-        self.assertEqual(self.records("SELECT count(*) FROM showings"), [(4,)])
+        self.assertEqual(len(self.stored("showings")), 4)
 
     def test_25_batch_rolls_back_after_internal_conflict_or_missing_room(self):
         manager = self.manager()
@@ -751,7 +775,7 @@ class ScheduleTests(TicketTest):
                                  (self.slot(999), "NOT_FOUND")):
             response = manager.call("ADD_SHOWING", movie_id=movie, slots=[self.slot(), other_slot])
             self.error(response, code)
-            self.assertEqual(self.records("SELECT count(*) FROM showings"), [(0,)])
+            self.assertEqual(len(self.stored("showings")), 0)
         self.showings(manager, movie, self.slot(), self.slot(1, DATE + " 20:00"))
 
     def test_26_update_room_and_time_and_reject_invalid_updates(self):
@@ -763,8 +787,8 @@ class ScheduleTests(TicketTest):
         self.error(manager.call("UPDATE_SHOWING", showing_id=999, theater_id=3), "NOT_FOUND")
         self.error(manager.call("UPDATE_SHOWING", showing_id=second, theater_id=999), "NOT_FOUND")
         self.error(manager.call("UPDATE_SHOWING", showing_id=second, theater_id=1), "SHOWING_CONFLICT")
-        self.assertEqual(self.records("SELECT theater_id, starts_at FROM showings WHERE id=?", (second,)),
-                         [(2, DATE + " 19:00")])
+        stored = self.stored_row("showings", second)
+        self.assertEqual((stored["theater_id"], stored["starts_at"]), (2, DATE + " 19:00"))
         for changes, theater, starts_at in (
             ({"starts_at": DATE + " 20:00"}, 2, DATE + " 20:00"),
             ({"theater_id": 1}, 1, DATE + " 20:00"),
@@ -772,7 +796,7 @@ class ScheduleTests(TicketTest):
         ):
             row = self.ok(manager.call("UPDATE_SHOWING", showing_id=second, **changes))["showing"]
             self.assertEqual(row, {"id": second, "theater_id": theater, "starts_at": starts_at})
-        self.assertEqual(self.records("SELECT theater_id FROM showings WHERE id=?", (first,)), [(1,)])
+        self.assertEqual(self.stored_row("showings", first)["theater_id"], 1)
 
     def test_27_booked_showings_cannot_be_edited(self):
         manager = self.manager()
@@ -781,7 +805,7 @@ class ScheduleTests(TicketTest):
         self.ok(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1"]))
         for changes in ({"starts_at": DATE + " 19:00"}, {"theater_id": 2}):
             self.error(manager.call("UPDATE_SHOWING", showing_id=showing, **changes), "SHOWING_HAS_BOOKINGS")
-        self.assertEqual(self.records("SELECT theater_id,starts_at FROM showings"), [(1, DATE + " 18:00")])
+        self.assertEqual(self.stored_values("showings", "theater_id", "starts_at"), [(1, DATE + " 18:00")])
 
     def test_28_concurrent_scheduling_detects_overlap(self):
         admin = self.admin()
@@ -793,7 +817,7 @@ class ScheduleTests(TicketTest):
             lambda: second.call("ADD_SHOWING", movie_id=movie, slots=[self.slot(1, DATE + " 19:00")]),
         )
         self.assert_one_winner(responses, "SHOWING_CONFLICT")
-        self.assertEqual(self.records("SELECT count(*) FROM showings"), [(1,)])
+        self.assertEqual(len(self.stored("showings")), 1)
 
 
 class BookingTests(TicketTest):
@@ -825,8 +849,8 @@ class BookingTests(TicketTest):
             self.error(buyer.call("BOOK_TICKETS", showing_id=id_, seats=["A1"]), "INVALID_REQUEST")
         self.error(buyer.call("GET_SEATS", showing_id=999), "NOT_FOUND")
         self.error(buyer.call("BOOK_TICKETS", showing_id=999, seats=["A1"]), "NOT_FOUND")
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(0,)])
-        self.assertEqual(self.records("SELECT count(*) FROM booked_seats"), [(0,)])
+        self.assertEqual(len(self.stored("bookings")), 0)
+        self.assertEqual(sum(len(row["seats"]) for row in self.stored("bookings")), 0)
 
     def test_31_one_and_ten_seats_and_scope_per_showing(self):
         manager = self.manager()
@@ -837,7 +861,7 @@ class BookingTests(TicketTest):
         one = self.ok(buyer.call("BOOK_TICKETS", showing_id=first, seats=seats))["booking_id"]
         two = self.ok(buyer.call("BOOK_TICKETS", showing_id=second, seats=["A1"]))["booking_id"]
         self.assertNotEqual(one, two)
-        self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings ORDER BY id"),
+        self.assertEqual(self.stored_values("bookings", "id", "user_id", "showing_id"),
                          [(one, uid, first), (two, uid, second)])
         self.assertCountEqual(self.ok(buyer.call("GET_SEATS", showing_id=first))["booked"], seats)
         self.assertEqual(self.ok(buyer.call("GET_SEATS", showing_id=second))["booked"], ["A1"])
@@ -850,11 +874,11 @@ class BookingTests(TicketTest):
         self.ok(first.call("BOOK_TICKETS", showing_id=showing, seats=["A2"]))
         failure = second.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2", "A3"])
         self.assertIn("A2", self.error(failure, "SEAT_UNAVAILABLE"))
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(1,)])
+        self.assertEqual(len(self.stored("bookings")), 1)
         self.assertEqual(self.ok(first.call("GET_SEATS", showing_id=showing))["booked"], ["A2"])
         self.ok(second.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A3"]))
         self.error(second.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A3"]), "SEAT_UNAVAILABLE")
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(2,)])
+        self.assertEqual(len(self.stored("bookings")), 2)
 
     def test_33_concurrent_overlapping_and_disjoint_bookings(self):
         manager = self.manager()
@@ -873,8 +897,8 @@ class BookingTests(TicketTest):
             lambda: second.call("BOOK_TICKETS", showing_id=showing, seats=["B2"]),
         ):
             self.ok(r)
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(3,)])
-        self.assertEqual(self.records("SELECT count(*) FROM booked_seats"), [(4,)])
+        self.assertEqual(len(self.stored("bookings")), 3)
+        self.assertEqual(sum(len(row["seats"]) for row in self.stored("bookings")), 4)
 
     def test_34_stale_seat_map_requires_refresh_after_schedule_change(self):
         manager = self.manager()
@@ -887,7 +911,7 @@ class BookingTests(TicketTest):
         for snapshot in (None, {}, {"theater_id": 2}, {"theater_id": 2, "starts_at": "invalid"}):
             self.error(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1"], expected_showing=snapshot),
                        "INVALID_REQUEST")
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(0,)])
+        self.assertEqual(len(self.stored("bookings")), 0)
         fresh = self.ok(buyer.call("GET_SEATS", showing_id=showing))["showing"]
         self.assertEqual(fresh, {"theater_id": 2, "starts_at": DATE + " 19:00"})
         self.ok(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1"], expected_showing=fresh))
@@ -904,27 +928,32 @@ class BookingTests(TicketTest):
         if booking["status"] == "OK":
             self.ok(booking)
             self.error(update, "SHOWING_HAS_BOOKINGS")
-            self.assertEqual(self.records("SELECT theater_id FROM showings"), [(1,)])
-            self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(1,)])
+            self.assertEqual(self.stored_values("showings", "theater_id"), [(1,)])
+            self.assertEqual(len(self.stored("bookings")), 1)
         else:
             self.error(booking, "SHOWING_CHANGED")
             self.ok(update)
-            self.assertEqual(self.records("SELECT theater_id FROM showings"), [(2,)])
-            self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(0,)])
+            self.assertEqual(self.stored_values("showings", "theater_id"), [(2,)])
+            self.assertEqual(len(self.stored("bookings")), 0)
 
-    def test_36_mid_transaction_storage_failure_rolls_back_and_allows_retry(self):
+    def test_36_storage_failure_preserves_file_and_allows_retry(self):
+        if os.geteuid() == 0:
+            self.skipTest("Root can create temporary files in a read-only directory")
         manager = self.manager()
         showing = self.showing(manager)
         buyer, _, _ = self.user()
-        with self.database() as db:
-            db.execute("CREATE TRIGGER test_write_failure BEFORE INSERT ON booked_seats "
-                       "WHEN NEW.seat='A2' BEGIN SELECT RAISE(ABORT,'test failure'); END")
-        self.error(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"]), "INTERNAL_ERROR")
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(0,)])
+        bookings = self.store_file("bookings")
+        before = bookings.read_bytes()
+        directory = bookings.parent
+        directory.chmod(0o500)
+        try:
+            self.error(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"]), "INTERNAL_ERROR")
+        finally:
+            directory.chmod(0o700)
+        self.assertEqual(bookings.read_bytes(), before)
         self.assertEqual(self.ok(buyer.call("GET_SEATS", showing_id=showing))["booked"], [])
-        with self.database() as db:
-            db.execute("DROP TRIGGER test_write_failure")
         self.ok(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"]))
+        self.assertEqual(self.stored("bookings")[0]["seats"], ["A1", "A2"])
 
     def test_37_persists_users_catalog_schedule_and_booking_after_restart(self):
         manager = self.manager()
@@ -940,7 +969,7 @@ class BookingTests(TicketTest):
         self.assertEqual(self.ok(buyer.call("SEARCH_MOVIES", title="đại"))["movies"][0]["id"], movie)
         self.assertEqual(self.ok(buyer.call("GET_SHOWINGS", movie_id=movie))["showings"][0]["id"], showing)
         self.assertEqual(self.ok(buyer.call("GET_SEATS", showing_id=showing))["booked"], ["A1", "A2"])
-        self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings"), [(booking, uid, showing)])
+        self.assertEqual(self.stored_values("bookings", "id", "user_id", "showing_id"), [(booking, uid, showing)])
 
     def test_49_disconnect_before_booking_delimiter_has_no_side_effect(self):
         showing = self.showing(self.manager())
@@ -950,7 +979,7 @@ class BookingTests(TicketTest):
         buyer.socket.sendall(request[:-1])
         buyer.socket.shutdown(socket.SHUT_WR)
         self.assertEqual(buyer.reader.readline(), b"")
-        self.assertEqual(self.records("SELECT id FROM bookings WHERE user_id=?", (uid,)), [])
+        self.assertEqual([row for row in self.stored("bookings") if row["user_id"] == uid], [])
         self.assertEqual(self.ok(observer.call("GET_SEATS", showing_id=showing))["booked"], [])
 
     def test_50_booking_persists_when_client_closes_without_reading_reply(self):
@@ -970,7 +999,7 @@ class BookingTests(TicketTest):
                 break
             time.sleep(0.02)
         self.assertEqual(booked, ["A1", "A2"])
-        original = self.records("SELECT id,user_id,showing_id FROM bookings")
+        original = self.stored_values("bookings", "id", "user_id", "showing_id")
         self.assertEqual(len(original), 1)
         self.assertEqual(original[0][1:], (uid, showing))
 
@@ -978,9 +1007,8 @@ class BookingTests(TicketTest):
         retry = resumed.receive()
         self.assertEqual(retry["id"], 90)
         self.error(retry, "SEAT_UNAVAILABLE")
-        self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings"), original)
-        self.assertEqual(self.records("SELECT seat FROM booked_seats ORDER BY seat"),
-                         [("A1",), ("A2",)])
+        self.assertEqual(self.stored_values("bookings", "id", "user_id", "showing_id"), original)
+        self.assertEqual([seat for _, seat in self.stored_seats()], ["A1", "A2"])
 
     def test_51_concurrent_batches_leave_only_the_winning_seats(self):
         showing = self.showing(self.manager())
@@ -994,16 +1022,18 @@ class BookingTests(TicketTest):
         for (_, uid, _), seats, response in zip(buyers, selections, responses):
             if response["status"] == "OK":
                 booking = self.ok(response)["booking_id"]
-                self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings"),
+                self.assertEqual(self.stored_values("bookings", "id", "user_id", "showing_id"),
                                  [(booking, uid, showing)])
-                self.assertCountEqual(self.records("SELECT booking_id,seat FROM booked_seats"),
-                                      [(booking, seat) for seat in seats])
+                self.assertCountEqual(self.stored_seats(), [(booking, seat) for seat in seats])
             else:
                 self.error(response, "SEAT_UNAVAILABLE")
 
     def test_52_maximum_supported_theater_fits_in_one_seat_map_response(self):
-        with self.database() as db:
-            db.execute("UPDATE theaters SET rows=26,columns=20 WHERE id=1")
+        def largest_room(rows):
+            for room in rows:
+                if room["id"] == 1:
+                    room.update(rows=26, columns=20)
+        self.edit_store("theaters", largest_room)
         showing = self.showing(self.manager())
         buyer, _, username = self.user()
         expected = [f"{chr(ord('A') + row)}{column}"
@@ -1018,23 +1048,24 @@ class BookingTests(TicketTest):
         seat_map = self.ok(buyer.call("GET_SEATS", showing_id=showing))
         self.assertEqual(seat_map["layout"], "26x20")
         self.assertCountEqual(seat_map["booked"], expected)
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(52,)])
+        self.assertEqual(len(self.stored("bookings")), 52)
         self.error(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["Z20"]), "SEAT_UNAVAILABLE")
 
-    def test_55_sqlite_write_timeout_leaves_no_partial_booking(self):
+    def test_55_booking_waits_for_another_process_holding_the_store_lock(self):
         showing = self.showing(self.manager())
         buyer, uid, _ = self.user()
-        with self.database() as blocker:
-            blocker.execute("BEGIN IMMEDIATE")
-            self.error(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"]),
-                       "INTERNAL_ERROR")
-            self.assertEqual(self.ok(buyer.call("GET_SEATS", showing_id=showing))["booked"], [])
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(0,)])
-        booking = self.ok(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"]))
-        self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings"),
+        with open(self.cwd / "data" / ".tickets.lock", "a+") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                pending = pool.submit(buyer.call, "BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"])
+                time.sleep(0.5)
+                self.assertFalse(pending.done(), "The booking must wait while another process holds the lock")
+                self.assertEqual(self.stored("bookings"), [])
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                booking = self.ok(pending.result(timeout=5))
+        self.assertEqual(self.stored_values("bookings", "id", "user_id", "showing_id"),
                          [(booking["booking_id"], uid, showing)])
-        self.assertEqual(self.records("SELECT seat FROM booked_seats ORDER BY seat"),
-                         [("A1",), ("A2",)])
+        self.assertEqual([seat for _, seat in self.stored_seats()], ["A1", "A2"])
 
     def test_57_generated_ids_stay_within_protocol_range(self):
         limit = 2 ** 31 - 1
@@ -1043,15 +1074,18 @@ class BookingTests(TicketTest):
         buyer, buyer_id, _ = self.user()
         old_movie = self.movie(manager)
         old_showing, = self.showings(manager, old_movie, self.slot())
-        with self.database() as db:
-            db.execute("UPDATE showings SET id=? WHERE id=?", (limit - 1, old_showing))
-            db.execute("INSERT INTO movies SELECT ?,title,genre,description,duration FROM movies WHERE id=?",
-                       (limit - 1, old_movie))
-            db.execute("INSERT INTO users SELECT ?,'boundary_seed',password_hash,salt,role FROM users WHERE id=?",
-                       (limit - 1, buyer_id))
-            db.execute("INSERT INTO bookings(id,user_id,showing_id) VALUES(?,?,?)",
-                       (limit - 1, buyer_id, limit - 1))
-            db.execute("INSERT INTO booked_seats VALUES(?,?,?)", (limit - 1, limit - 1, "A9"))
+        def move_showing(rows):
+            for row in rows:
+                if row["id"] == old_showing:
+                    row["id"] = limit - 1
+        self.edit_store("showings", move_showing)
+        self.edit_store("movies", lambda rows: rows.append(
+            dict(self.stored_row("movies", old_movie), id=limit - 1)))
+        self.edit_store("users", lambda rows: rows.append(
+            dict(self.stored_row("users", buyer_id), id=limit - 1, username="boundary_seed")))
+        self.edit_store("bookings", lambda rows: rows.append(
+            dict(id=limit - 1, user_id=buyer_id, showing_id=limit - 1,
+                 created_at="2030-01-01 00:00:00", seats=["A9"])))
 
         user = self.ok(admin.call("CREATE_USER", username="boundary_user", password=SECRET, role="BUYER"))
         self.assertEqual(user["user_id"], limit)
@@ -1067,7 +1101,7 @@ class BookingTests(TicketTest):
 
         self.error(manager.call("ADD_SHOWING", movie_id=movie, slots=[self.slot(2), self.slot(3)]),
                    "INTERNAL_ERROR")
-        self.assertEqual(self.records("SELECT id FROM showings"), [(limit - 1,)])
+        self.assertEqual(self.stored_values("showings", "id"), [(limit - 1,)])
         showing, = self.showings(manager, movie, self.slot(2))
         self.assertEqual(showing, limit)
 
@@ -1075,10 +1109,11 @@ class BookingTests(TicketTest):
         self.assertEqual(booking["booking_id"], limit)
         self.error(conn.call("BOOK_TICKETS", showing_id=showing, seats=["A2"]), "INTERNAL_ERROR")
         self.assertEqual(self.ok(conn.call("GET_SEATS", showing_id=showing))["booked"], ["A1"])
-        self.assertEqual(self.records("SELECT id,user_id,showing_id FROM bookings WHERE showing_id=?", (showing,)),
+        self.assertEqual([(row["id"], row["user_id"], row["showing_id"])
+                          for row in self.stored("bookings") if row["showing_id"] == showing],
                          [(limit, limit, limit)])
-        self.assertEqual(self.records("SELECT count(*) FROM users WHERE id>?", (limit,)), [(0,)])
-        self.assertEqual(self.records("SELECT count(*) FROM movies WHERE id>?", (limit,)), [(0,)])
+        self.assertEqual([row for row in self.stored("users") if row["id"] > limit], [])
+        self.assertEqual([row for row in self.stored("movies") if row["id"] > limit], [])
 
 
 class Terminal:
@@ -1140,7 +1175,7 @@ class CliTests(TicketTest):
                      " A1  ", " XX  XX"):
             self.assertIn(text, result.stdout)
         self.assertNotRegex(result.stdout, r"INVALID_|NOT_FOUND|PERMISSION_DENIED|Usage:")
-        self.assertEqual(self.records("SELECT description FROM movies"), [('A "quoted" description',)])
+        self.assertEqual(self.stored_values("movies", "description"), [('A "quoted" description',)])
 
     def test_39_cli_bad_arguments_and_server_errors_recover(self):
         buyer, _, username = self.user()
@@ -1209,7 +1244,7 @@ class CliTests(TicketTest):
         terminal.send(f"book {first} A1")
         stale = terminal.expect("tickets> ")
         self.assertIn(b"SHOWING_CHANGED", stale)
-        self.assertEqual(self.records("SELECT count(*) FROM bookings"), [(0,)])
+        self.assertEqual(len(self.stored("bookings")), 0)
         terminal.send(f"seats {first}")
         self.assertIn(b"20:00", terminal.expect("tickets> "))
         terminal.send(f"book {first} A1")
@@ -1314,7 +1349,7 @@ class CliTests(TicketTest):
         self.assertIn(f"user #{second_id}".encode(), terminal.expect("tickets> "))
         terminal.send(f"book {showing} A1")
         self.assertIn(b"Booking #1 confirmed.", terminal.expect("tickets> "))
-        self.assertEqual(self.records("SELECT user_id, showing_id FROM bookings"),
+        self.assertEqual(self.stored_values("bookings", "user_id", "showing_id"),
                          [(second_id, showing)])
 
     def test_56_cli_renders_the_requested_action_with_extra_response_fields(self):
@@ -1352,7 +1387,7 @@ class CliTests(TicketTest):
         terminal.send(SECRET)
         setup = terminal.expect("An admin account is configured.")
         self.assertNotIn(SECRET.encode(), setup)
-        self.assertEqual(self.records("SELECT username,role FROM users"), [("first_admin", "ADMIN")])
+        self.assertEqual(self.stored_values("users", "username", "role"), [("first_admin", "ADMIN")])
 
         self.start_server()
         result = self.cli(f"login first_admin {SECRET}", f"create-user sample_manager MANAGER {SECRET}", "exit")

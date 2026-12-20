@@ -1,6 +1,6 @@
 # Giao thức TCP và lệnh CLI
 
-Client dòng lệnh và server giao tiếp bằng JSON Lines UTF-8 trên TCP IPv4. Server mặc định dùng cổng `3636`. Bảng bên dưới ánh xạ cả 14 action sang lệnh CLI, quyền và dữ liệu trả về. [Bảng lệnh CLI](../src/client/ticket_cli.c#L21) · [Bảng điều phối server](../src/server/request_handler.c#L22)
+Client dòng lệnh và server giao tiếp bằng JSON Lines UTF-8 trên TCP IPv4. Server mặc định dùng cổng `3636`. Bảng bên dưới ánh xạ cả 14 action sang lệnh CLI, quyền và dữ liệu trả về. [Bảng lệnh CLI](../src/client/ticket_cli.c#L21) · [Bảng điều phối server](../src/server/request_handler.c)
 
 ## Định dạng thông điệp
 
@@ -18,13 +18,13 @@ Phản hồi thành công có `status: "OK"` và object `data`. Ví dụ với s
 {"id":15,"status":"OK","data":{"layout":"6x10","booked":[],"showing":{"theater_id":3,"starts_at":"2030-01-15 19:30"}}}
 ```
 
-Phản hồi lỗi có `status: "ERROR"` và object `error` chứa `code` và `message`. Nếu server đọc được ID hợp lệ, nó trả lại đúng ID đó kể cả khi action lỗi. Lỗi khi không lấy được ID hợp lệ hoặc khi dòng vượt giới hạn trả `id: null`. [Đóng gói phản hồi](../src/server/request_handler.c#L90)
+Phản hồi lỗi có `status: "ERROR"` và object `error` chứa `code` và `message`. Nếu server đọc được ID hợp lệ, nó trả lại đúng ID đó kể cả khi action lỗi. Lỗi khi không lấy được ID hợp lệ hoặc khi dòng vượt giới hạn trả `id: null`. [Đóng gói phản hồi](../src/server/request_handler.c)
 
 ```json
 {"id":16,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat A2 is already booked."}}
 ```
 
-Mỗi kết nối mới là một phiên Guest. Gửi `LOGIN` và các yêu cầu sau đăng nhập trên cùng socket. CLI đợi phản hồi sau mỗi lệnh. Client riêng có thể gửi nhiều dòng liên tiếp. Server xử lý tuần tự các yêu cầu trong một kết nối và phản hồi theo cùng thứ tự. `id` dùng để đối chiếu yêu cầu với phản hồi và log. Server đóng kết nối nếu không có yêu cầu mới trong 30 phút, hoặc nếu một dòng đã bắt đầu mà chưa có LF sau 30 giây. Khi đó server không gửi thông điệp nào, vì giao thức chỉ có phản hồi cho yêu cầu; client thấy kết nối bị đóng. [Vòng lặp server](../src/server/main.c#L23) · [Trao đổi của CLI](../src/client/ticket_cli.c#L437)
+Mỗi kết nối mới là một phiên Guest. Gửi `LOGIN` và các yêu cầu sau đăng nhập trên cùng socket. CLI đợi phản hồi sau mỗi lệnh. Client riêng có thể gửi nhiều dòng liên tiếp. Server xử lý tuần tự các yêu cầu trong một kết nối và phản hồi theo cùng thứ tự. `id` dùng để đối chiếu yêu cầu với phản hồi và log. Server đóng kết nối nếu không có yêu cầu mới trong 30 phút, hoặc nếu một dòng đã bắt đầu mà chưa có LF sau 30 giây. Khi đó server không gửi thông điệp nào, vì giao thức chỉ có phản hồi cho yêu cầu; client thấy kết nối bị đóng. [Vòng lặp server](../src/server/main.c) · [Trao đổi của CLI](../src/client/ticket_cli.c#L437)
 
 ## Bảng action
 
@@ -51,9 +51,9 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 
 ## Quy tắc dữ liệu
 
-- **Tài khoản.** Username dài 3–20 ký tự, dùng chữ cái ASCII, chữ số hoặc dấu gạch dưới. Mật khẩu dài 6–32 ký tự và không chứa khoảng trắng. Giá trị role gửi qua giao thức là `BUYER`, `MANAGER` hoặc `ADMIN`. Quyền của từng action được kiểm tra độc lập, nên Admin chỉ gọi được những action có Admin trong bảng. [Kiểm tra tài khoản](../src/server/ticket_auth.c#L15)
-- **Tìm phim và duyệt suất.** `SEARCH_MOVIES` tìm chuỗi con trong tên, không phân biệt hoa thường và giữ phân biệt dấu. `BROWSE_MOVIES` so khớp thể loại và địa điểm theo toàn bộ chuỗi, không phân biệt hoa thường. Ngày và giờ so khớp chính xác theo định dạng `YYYY-MM-DD` và `HH:MM`. Các bộ lọc kết hợp theo AND. Một thể loại hoặc địa điểm chưa có trong danh mục trả `INVALID_FILTER`. Tập rỗng là kết quả hợp lệ khi các bộ lọc hợp lệ nhưng không có suất khớp. CLI nhận dạng `key=value`, chẳng hạn `browse genre="Phiêu lưu" location="Da Nang" time=19:30`. [Tìm và lọc](../src/server/ticket_catalog.c#L80) · [So khớp chuỗi](../src/server/ticket_db.c#L62)
-- **Thêm phim và xếp lịch.** Tên dài 1–100 ký tự, thể loại 1–30, mô tả 0–500 và thời lượng là số nguyên 1–500 phút. `starts_at` dùng `YYYY-MM-DD HH:MM` với ngày hợp lệ và giờ 24 tiếng. Một yêu cầu `UPDATE_SHOWING` có thể gửi cả phòng lẫn giờ. [Kiểm tra và thêm phim](../src/server/ticket_catalog.c#L201) · [Kiểm tra ngày giờ](../src/server/ticket_db.c#L187)
+- **Tài khoản.** Username dài 3–20 ký tự, dùng chữ cái ASCII, chữ số hoặc dấu gạch dưới. Mật khẩu dài 6–32 ký tự và không chứa khoảng trắng. Giá trị role gửi qua giao thức là `BUYER`, `MANAGER` hoặc `ADMIN`. Quyền của từng action được kiểm tra độc lập, nên Admin chỉ gọi được những action có Admin trong bảng. [Kiểm tra tài khoản](../src/server/ticket_auth.c)
+- **Tìm phim và duyệt suất.** `SEARCH_MOVIES` tìm chuỗi con trong tên, không phân biệt hoa thường và giữ phân biệt dấu. `BROWSE_MOVIES` so khớp thể loại và địa điểm theo toàn bộ chuỗi, không phân biệt hoa thường. Ngày và giờ so khớp chính xác theo định dạng `YYYY-MM-DD` và `HH:MM`. Các bộ lọc kết hợp theo AND. Một thể loại hoặc địa điểm chưa có trong danh mục trả `INVALID_FILTER`. Tập rỗng là kết quả hợp lệ khi các bộ lọc hợp lệ nhưng không có suất khớp. CLI nhận dạng `key=value`, chẳng hạn `browse genre="Phiêu lưu" location="Da Nang" time=19:30`. [Tìm và lọc](../src/server/ticket_catalog.c) · [So khớp chuỗi](../src/server/ticket_store.c)
+- **Thêm phim và xếp lịch.** Tên dài 1–100 ký tự, thể loại 1–30, mô tả 0–500 và thời lượng là số nguyên 1–500 phút. `starts_at` dùng `YYYY-MM-DD HH:MM` với ngày hợp lệ và giờ 24 tiếng. Một yêu cầu `UPDATE_SHOWING` có thể gửi cả phòng lẫn giờ. [Kiểm tra và thêm phim](../src/server/ticket_catalog.c) · [Kiểm tra ngày giờ](../src/server/ticket_store.c)
 - **Sơ đồ và ghế.** `layout` là chuỗi dạng `"6x10"`. `booked` là mảng mã ghế đã đặt. `showing` trong `GET_SEATS` có `theater_id` và `starts_at`. `seats` trong `BOOK_TICKETS` có 1–10 mã riêng biệt nằm trong sơ đồ. Mã gồm chữ cái in hoa chỉ hàng và số cột, ví dụ `A1` hoặc `F10`. CLI chuyển chữ cái đầu sang in hoa. Để đặt theo thông tin vừa xem, gửi object `showing` từ `GET_SEATS` làm `expected_showing` của cùng suất. CLI tự làm bước này khi đã lưu sơ đồ của suất. [Đọc sơ đồ và kiểm tra ghế](../src/server/ticket_booking.c) · [Lưu thông tin suất trên CLI](../src/client/ticket_cli.c#L437)
 
 ## Dữ liệu danh sách và phân trang
@@ -64,7 +64,7 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 | `showings` | `id`, `movie_id`, `title`, `genre`, `cinema`, `theater`, `location`, `starts_at` |
 | `theaters` | `id`, `cinema`, `location`, `theater`, `rows`, `columns` |
 
-Ở trang đầu, bỏ `after_id`. Khi có `next_after_id`, giữ nguyên action và bộ lọc, rồi gửi giá trị đó làm `after_id` ở trang tiếp theo. Mỗi trang sắp xếp tăng theo ID, chứa tối đa 30 dòng và có thể ngắn hơn do giới hạn kích thước. Trang cuối bỏ trường `next_after_id`. CLI in cursor để người dùng tự lấy trang sau. [Phân trang server](../src/server/ticket_catalog.c#L29) · [Hiển thị danh sách](../src/client/ticket_cli.c#L339)
+Ở trang đầu, bỏ `after_id`. Khi có `next_after_id`, giữ nguyên action và bộ lọc, rồi gửi giá trị đó làm `after_id` ở trang tiếp theo. Mỗi trang sắp xếp tăng theo ID, chứa tối đa 30 dòng và có thể ngắn hơn do giới hạn kích thước. Trang cuối bỏ trường `next_after_id`. CLI in cursor để người dùng tự lấy trang sau. [Phân trang server](../src/server/ticket_catalog.c) · [Hiển thị danh sách](../src/client/ticket_cli.c#L339)
 
 ## Mã lỗi
 
@@ -82,7 +82,7 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 | `SHOWING_CONFLICT` | Suất tạo hoặc sửa chồng thời gian với suất khác trong cùng phòng. |
 | `SHOWING_HAS_BOOKINGS` | Yêu cầu sửa lịch của suất đã có lượt đặt. |
 | `SHOWING_CHANGED` | Phòng hoặc giờ hiện tại khác `expected_showing`. Mở lại sơ đồ trước khi xác nhận lựa chọn mới. |
-| `SEAT_UNAVAILABLE` | Một ghế đã có người đặt. Toàn bộ lượt hiện tại được rollback. |
-| `INTERNAL_ERROR` | Lỗi phía server, chẳng hạn SQLite không thể hoàn tất giao dịch. |
+| `SEAT_UNAVAILABLE` | Một ghế đã có người đặt. Không ghế nào của lượt hiện tại được lưu. |
+| `INTERNAL_ERROR` | Lỗi phía server, chẳng hạn không đọc hoặc ghi được tệp dữ liệu JSON. |
 
 Xem [các bảo đảm khi xử lý đồng thời và cách xác định lỗi](RELIABILITY.md) để biết cách đọc log và kiểm tra trạng thái sau lỗi.

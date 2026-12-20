@@ -209,30 +209,41 @@ static int escape_json_utf8(const unsigned char *bytes, size_t length, char *out
     return used;
 }
 
+struct json_object *ticket_parse_json_text(const char *text, size_t length)
+{
+    /* json-c 0.18 rejects raw non-ASCII bytes in strict mode (issue #875), so UTF-8 inside
+       strings is first rewritten as \u escapes. An escape takes at most three output bytes
+       per input byte. */
+    if (length > (size_t)INT_MAX / 3)
+        return NULL;
+    char *escaped = malloc(3 * length + 1);
+    if (!escaped)
+        return NULL;
+    int escaped_length = escape_json_utf8((const unsigned char *)text, length, escaped);
+    struct json_object *object = NULL;
+    struct json_tokener *parser = escaped_length < 0 ? NULL : json_tokener_new();
+    if (parser) {
+        json_tokener_set_flags(parser, JSON_TOKENER_STRICT);
+        object = json_tokener_parse_ex(parser, escaped, escaped_length);
+        if (json_tokener_get_error(parser) != json_tokener_success) {
+            json_object_put(object);
+            object = NULL;
+        }
+        json_tokener_free(parser);
+    }
+    free(escaped);
+    return object;
+}
+
 struct json_object *ticket_parse_json(const char *line, size_t length)
 {
     if (length >= TICKET_MESSAGE_MAX)
         return NULL;
-
-    /* json-c 0.18 rejects raw non-ASCII bytes in strict mode (issue #875).
-       A Unicode escape takes at most three output bytes per input byte. */
-    char escaped_line[3 * TICKET_MESSAGE_MAX];
-    int escaped_length = escape_json_utf8((const unsigned char *)line, length, escaped_line);
-    if (escaped_length < 0)
-        return NULL;
-
-    struct json_tokener *parser = json_tokener_new();
-    if (!parser)
-        return NULL;
-
-    json_tokener_set_flags(parser, JSON_TOKENER_STRICT);
-    struct json_object *object = json_tokener_parse_ex(parser, escaped_line, escaped_length);
-    if (json_tokener_get_error(parser) != json_tokener_success ||
-        !json_object_is_type(object, json_type_object)) {
+    struct json_object *object = ticket_parse_json_text(line, length);
+    if (!json_object_is_type(object, json_type_object)) {
         json_object_put(object);
         object = NULL;
     }
-    json_tokener_free(parser);
     return object;
 }
 
