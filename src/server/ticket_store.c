@@ -224,14 +224,7 @@ static struct json_object *empty_store(void)
 {
     static const char initial[] =
         "{\"users\":[],\"movies\":[],\"showings\":[],\"bookings\":[],"
-        "\"cinemas\":["
-        "{\"id\":1,\"name\":\"Cinema Hanoi\",\"location\":\"Hanoi\"},"
-        "{\"id\":2,\"name\":\"Cinema Da Nang\",\"location\":\"Da Nang\"}],"
-        "\"theaters\":["
-        "{\"id\":1,\"cinema_id\":1,\"name\":\"Room 1\",\"rows\":6,\"columns\":10},"
-        "{\"id\":2,\"cinema_id\":1,\"name\":\"Room 2\",\"rows\":5,\"columns\":8},"
-        "{\"id\":3,\"cinema_id\":2,\"name\":\"Room 1\",\"rows\":6,\"columns\":10},"
-        "{\"id\":4,\"cinema_id\":2,\"name\":\"Room 2\",\"rows\":4,\"columns\":8}]}";
+        "\"cinemas\":[],\"theaters\":[]}";
     return ticket_parse_json(initial, sizeof(initial) - 1);
 }
 

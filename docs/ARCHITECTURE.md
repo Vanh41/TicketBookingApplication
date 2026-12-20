@@ -6,7 +6,7 @@
 
 | Mã nguồn | Điểm vào và trách nhiệm |
 | --- | --- |
-| [Makefile](../Makefile) | Build `bin/server` và `bin/client`. Hai chương trình dùng chung `network.c` và `ticket_protocol.c`. Server dùng thêm pthread và OpenSSL libcrypto. |
+| [Makefile](../Makefile) | Build `bin/server` và `bin/client`. Hai chương trình dùng chung `network.c`, `ticket_protocol.c` và json-c. Server dùng thêm pthread. |
 | [src/client/main.c](../src/client/main.c) · [include/client.h](../include/client.h) | `main()` đọc IPv4 và cổng, gọi `connect()`, chuyển socket vào `client_main_loop()`, rồi đóng socket khi vòng lặp kết thúc. |
 | [src/client/ticket_cli.c](../src/client/ticket_cli.c) | `commands[]` ánh xạ lệnh sang action. `split_words()` tách tham số, `fill_data()` tạo payload, `exchange()` gửi và đọc phản hồi, `show_success()` hiển thị dữ liệu. |
 | [src/common/ticket_protocol.c](../src/common/ticket_protocol.c) · [include/ticket_protocol.h](../include/ticket_protocol.h) | `TicketStream` giữ các byte chưa đọc hết và hai thời hạn đọc. `ticket_read_line()` chờ bằng `poll()` trước mỗi `recv()`, tách thông điệp theo LF, `ticket_send_json()` thêm LF, `ticket_parse_json()` kiểm tra UTF-8 rồi parse JSON ở chế độ strict. `trace_frame()` in nguyên bản mỗi frame ra terminal: `SEND` ngay trước khi gửi, `RECV` ngay khi gặp LF. Đặt `TICKET_TRACE=0` để tắt. |
@@ -16,16 +16,16 @@
 | [src/server/ticket_auth.c](../src/server/ticket_auth.c) | Đăng ký, xác thực, chuyển trạng thái phiên, tạo tài khoản và đổi quyền. `ticket_bootstrap_admin()` phục vụ chế độ `--init-admin`. |
 | [src/server/ticket_catalog.c](../src/server/ticket_catalog.c) | Tìm phim, lọc suất, phân trang, liệt kê phòng, thêm phim, thêm và sửa suất. `check_slot()` kiểm tra khoảng giờ chiếu trên cùng phòng. |
 | [src/server/ticket_booking.c](../src/server/ticket_booking.c) | `ticket_get_seats()` đọc sơ đồ. `ticket_book()` kiểm tra toàn bộ lựa chọn rồi tạo một lượt đặt chứa mảng ghế. |
-| [src/server/ticket_store.c](../src/server/ticket_store.c) | Tệp JSON, phòng mẫu, khóa đọc và ghi, cập nhật tệp bằng `rename()`, so khớp chuỗi và kiểm tra ngày giờ. |
+| [src/server/ticket_store.c](../src/server/ticket_store.c) | Tệp JSON, khởi tạo dữ liệu rỗng, khóa đọc và ghi, cập nhật tệp bằng `rename()`, so khớp chuỗi và kiểm tra ngày giờ. |
 | [src/common/utils.c](../src/common/utils.c) | Hai hàm ghi log dùng chung một mutex. `log_activity()` ghi xuống `data/server.log` và in ra console, dùng cho `CONNECT`, `DISCONNECT`, `TIMEOUT` và lỗi gửi. `log_record()` chỉ ghi xuống tệp, dùng cho các dòng `RECV` và `SEND` đã che mật khẩu, vì console đã có phần in frame của `trace_frame()`. |
 | [tests/ticket_booking_test.py](../tests/ticket_booking_test.py) | Test tích hợp qua TCP. Một nhóm test chạy binary CLI thật, các nhóm còn lại có thể gọi trực tiếp action JSON và đối chiếu các tệp JSON. |
 
 ## Vòng đời kết nối và phiên
 
-1. `main()` nạp các tệp JSON hoặc khởi tạo dữ liệu mẫu lần đầu. Chế độ `--init-admin` khởi tạo tài khoản Admin đầu tiên rồi thoát. Chế độ thông thường tiếp tục vào `serve()`.
+1. `main()` nạp các tệp JSON hoặc khởi tạo sáu mảng JSON rỗng lần đầu. Chế độ `--init-admin` khởi tạo tài khoản Admin đầu tiên rồi thoát. Chế độ thông thường tiếp tục vào `serve()`.
 2. `serve()` gọi `socket()`, `bind()`, `listen()` và `accept()`. Mỗi kết nối được nhận có một `pthread` tách rời. Bộ đếm `active_clients` dùng atomic và giới hạn hiện tại là 100 kết nối đang phục vụ. Lỗi `accept()` của một kết nối hoặc do hết file descriptor không dừng server: vòng lặp ghi lỗi rồi nhận kết nối tiếp theo, chỉ dừng khi socket lắng nghe hỏng.
 3. Mỗi `client_worker()` tạo `TicketSession` và đọc từng dòng JSON theo thứ tự trên socket đó. Các worker khác có thể đọc và xử lý socket của mình cùng lúc. Worker đóng kết nối khi phiên không gửi request mới trong 30 phút, hoặc khi một request đã bắt đầu mà chưa có LF sau 30 giây.
-4. Phiên mới có `user_id = 0`. `ticket_login()` tra username, băm lại mật khẩu bằng salt đã lưu và so với hash trong bảng `users`. Khi khớp, hàm ghi ID tài khoản vào phiên. `ticket_logout()` đặt lại về 0. Mở socket mới bắt đầu một phiên Guest mới.
+4. Phiên mới có `user_id = 0`. `ticket_login()` tra username và so sánh mật khẩu với trường `password` trong bảng `users`. Khi khớp, hàm ghi ID tài khoản vào phiên. `ticket_logout()` đặt lại về 0. Mở socket mới bắt đầu một phiên Guest mới.
 5. Với mỗi yêu cầu hợp lệ, handler giữ mutex từ lúc đọc dữ liệu đến lúc xử lý xong. `authorize()` tra vai trò hiện tại theo `user_id`. Bảng `actions[]` quyết định vai trò nào được gọi hàm tương ứng. Xem [bảng action](PROTOCOL.md#bảng-action) để tra nhanh.
 
 Trong `ticket_handle_request()`, trường `handle` là con trỏ tới hàm nghiệp vụ. Với `BOOK_TICKETS`, bảng `actions[]` gán nó cho `ticket_book()`. Handler chỉ gọi con trỏ hàm khi kiểm tra quyền trả về kết quả không có mã lỗi. [Nhánh điều phối](../src/server/request_handler.c)
@@ -36,7 +36,7 @@ if (!result.code)
     result = action->handle(session, data);
 ```
 
-Mật khẩu được lưu dưới dạng hash PBKDF2-HMAC-SHA-256 với 600.000 vòng, salt ngẫu nhiên 16 byte và hash 32 byte. `log_request()` che các trường có tên `password` khi ghi log. [Xác thực](../src/server/ticket_auth.c) · [Ghi log yêu cầu](../src/server/request_handler.c)
+Mật khẩu được lưu nguyên văn (không băm) trong trường `password` của `users.json`. `log_request()` che các trường có tên `password` khi ghi log. [Xác thực](../src/server/ticket_auth.c) · [Ghi log yêu cầu](../src/server/request_handler.c)
 
 ## Từ lệnh đặt ghế đến file JSON
 
@@ -60,7 +60,7 @@ erDiagram
 | --- | --- |
 | `users.json` | Username duy nhất. Vai trò thuộc `BUYER`, `MANAGER`, `ADMIN`. |
 | `movies.json` | Tên, thể loại, mô tả và thời lượng phim. |
-| `cinemas.json`, `theaters.json` | Một rạp có địa điểm và nhiều phòng. Mỗi phòng lưu số hàng và cột. Bản cài mới có bốn phòng ở `Hanoi` và `Da Nang`. |
+| `cinemas.json`, `theaters.json` | Một rạp có địa điểm và nhiều phòng. Mỗi phòng lưu số hàng và cột. Bản cài mới có danh sách rạp và phòng rỗng. Admin tạo rạp và phòng qua `ticket_add_cinema()` và `ticket_add_theater()`. |
 | `showings.json` | Mỗi suất nối phim với phòng và giờ bắt đầu. `check_slot()` chặn các suất chồng giờ trong cùng phòng. |
 | `bookings.json` | Mỗi lượt chứa `user_id`, `showing_id`, `created_at` và mảng `seats`. Server kiểm tra mỗi ghế theo suất. |
 

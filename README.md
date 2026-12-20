@@ -17,17 +17,19 @@
 
 ## Cài đặt và chạy
 
-Cần trình biên dịch C, Make, json-c và OpenSSL. Nếu thiếu thư viện, chạy dòng phù hợp với máy.
+Cần trình biên dịch C, Make và json-c. Nếu thiếu thư viện, chạy dòng phù hợp với máy.
 
 ```bash
 # macOS với Homebrew
-brew install json-c openssl@3 pkgconf
+brew install json-c pkgconf
 
 # Debian/Ubuntu
-sudo apt install build-essential pkg-config libjson-c-dev libssl-dev
+sudo apt install build-essential pkg-config libjson-c-dev
 ```
 
-Nếu dữ liệu đang ở bản SQLite hoặc bản JSON dùng tên tệp tiếng Việt, dừng server cũ và chạy `python3 scripts/migrate_to_json.py` một lần từ thư mục dự án. Lệnh chuyển dữ liệu cũ sang các tệp JSON riêng theo bảng bên dưới. Sau đó bạn có thể đăng nhập bằng tài khoản hiện có.
+Nếu dữ liệu đang ở bản SQLite hoặc bản JSON dùng tên tệp tiếng Việt, dừng server cũ và chạy `python3 scripts/migrate_to_json.py` một lần từ thư mục dự án. Lệnh chuyển dữ liệu cũ sang các tệp JSON riêng theo bảng bên dưới và hỏi mật khẩu mới cho từng tài khoản lưu theo định dạng cũ.
+
+Nếu `data/users.json` đang chứa `password_hash` của phiên bản trước, dừng server và chạy `python3 scripts/migrate_to_json.py --reset-passwords`. Nhập mật khẩu mới khi được hỏi. ID và vai trò của các tài khoản được giữ nguyên.
 
 Mở **terminal server** từ thư mục dự án và chạy.
 
@@ -37,29 +39,37 @@ make
 ./bin/server
 ```
 
-Lệnh `--init-admin` tạo tài khoản quản trị đầu tiên rồi thoát. Nhập mật khẩu khi được hỏi, ví dụ `Admin1234` cho dữ liệu demo. Từ lần chạy sau, chỉ cần `./bin/server`. Với script tự động, có thể truyền mật khẩu qua biến môi trường `TICKET_ADMIN_PASSWORD`. Khi server in `Ticket server listening on TCP port 3636`, để terminal này tiếp tục chạy.
+Lệnh `--init-admin` tạo tài khoản quản trị đầu tiên rồi thoát. Khi khởi tạo từ thư mục mới, các tệp danh mục và đặt vé đều rỗng. Nhập mật khẩu khi được hỏi, ví dụ `Admin1234` cho dữ liệu demo. Từ lần chạy sau, chỉ cần `./bin/server`. Với script tự động, có thể truyền mật khẩu qua biến môi trường `TICKET_ADMIN_PASSWORD`. Khi server in `Ticket server listening on TCP port 123`, để terminal này tiếp tục chạy.
 
 Mở **terminal client** từ thư mục dự án.
 
 ```bash
-./bin/client 127.0.0.1 3636
+./bin/client 127.0.0.1 123
 ```
 
-Khi thấy dấu nhắc `tickets>`, nhập các lệnh ở phần demo. Server mặc định dùng cổng `3636`. Nếu cổng đã có tiến trình khác dùng, có thể chạy server bằng `./bin/server 43636` và client bằng `./bin/client 127.0.0.1 43636`. Nếu mở thêm client, chạy cùng lệnh ở một terminal khác.
+Khi thấy dấu nhắc `tickets>`, nhập các lệnh ở phần demo. Server mặc định dùng cổng `123`. Nếu cổng đã có tiến trình khác dùng, có thể chạy server bằng `./bin/server 40123` và client bằng `./bin/client 127.0.0.1 40123`. Nếu mở thêm client, chạy cùng lệnh ở một terminal khác.
 
 ## Luồng demo
 
-Nhập `help` trong client để xem toàn bộ lệnh. Trong terminal, các lệnh dưới đây hỏi mật khẩu và ẩn khi gõ. Đặt giá trị có khoảng trắng trong dấu ngoặc kép.
+Client vẽ lại màn hình sau mỗi lệnh, hiển thị menu theo vai trò và kết quả vừa nhận trước dấu nhắc `tickets>`. Nhập `clear` để làm mới màn hình, `help` để xem toàn bộ lệnh. Trong terminal, các lệnh dưới đây hỏi mật khẩu và ẩn khi gõ. Đặt giá trị có khoảng trắng trong dấu ngoặc kép.
 
-**Admin** đăng nhập bằng mật khẩu đã đặt và tạo tài khoản quản lý với mật khẩu demo `Manager1234`.
+**Admin** đăng nhập bằng mật khẩu đã đặt, tạo tài khoản quản lý với mật khẩu demo `Manager1234`, rồi tạo rạp và phòng chiếu.
 
 ```text
 login admin
 create-user manager MANAGER
+cinemas
+add-cinema "Cinema Hanoi" "Hanoi"
+add-cinema "Cinema Da Nang" "Da Nang"
+add-theater 1 "Room 1" 6 10
+add-theater 1 "Room 2" 5 8
+add-theater 2 "Room 1" 6 10
+add-theater 2 "Room 2" 4 8
+theaters
 logout
 ```
 
-`create-user USER ROLE` hỗ trợ `BUYER`, `MANAGER` và `ADMIN`. Dùng `set-role USER_ID ROLE` để đổi quyền. ID tài khoản xuất hiện khi tạo hoặc đăng nhập. Server kiểm tra quyền hiện tại cho mỗi yêu cầu.
+`create-user USER ROLE` hỗ trợ `BUYER`, `MANAGER` và `ADMIN`. Dùng `set-role USER_ID ROLE` để đổi quyền. Server kiểm tra quyền hiện tại cho mỗi yêu cầu. Trên dữ liệu mới, hai rạp có ID 1–2 và bốn phòng có ID 1–4. Dùng ID thực tế từ phản hồi nếu đã có dữ liệu. Mỗi phòng có 1–26 hàng và 1–20 cột ghế.
 
 **Sales Manager** đăng nhập bằng `Manager1234`, thêm phim, công bố suất ở nhiều phòng rồi đổi giờ một suất.
 
@@ -72,13 +82,14 @@ update-showing 2 starts_at="2030-01-15 19:30"
 logout
 ```
 
-Trên dữ liệu mới, server tạo phim #1, suất #1 ở Hà Nội và suất #2 ở Đà Nẵng. Sau khi sửa, suất #2 bắt đầu lúc 19:30. Dùng ID từ phản hồi nếu đã có dữ liệu. `theaters` liệt kê bốn phòng mẫu. `update-showing` nhận `theater_id=ID`, `starts_at="YYYY-MM-DD HH:MM"`, hoặc cả hai. Server từ chối lịch chồng giờ trong cùng phòng và khóa chỉnh sửa suất đã có vé đặt.
+Trên dữ liệu mới, server tạo phim #1, suất #1 ở Hà Nội và suất #2 ở Đà Nẵng. Sau khi sửa, suất #2 bắt đầu lúc 19:30. Dùng ID từ phản hồi nếu đã có dữ liệu. `theaters` liệt kê bốn phòng do Admin vừa tạo. `update-showing` nhận `theater_id=ID`, `starts_at="YYYY-MM-DD HH:MM"`, hoặc cả hai. Server từ chối lịch chồng giờ trong cùng phòng và khóa chỉnh sửa suất đã có vé đặt.
 
-**Buyer** đặt mật khẩu demo `Buyer1234`, đăng nhập, tìm phim, lọc suất, xem sơ đồ và đặt hai ghế.
+**Buyer** đăng ký với mật khẩu demo `Buyer1234`. Client tương tác tự đăng nhập sau khi đăng ký thành công. Sau đó Buyer tìm phim, lọc suất, xem sơ đồ và đặt hai ghế.
 
 ```text
 register buyer
-login buyer
+cinemas
+theaters cinema_id=2
 search "đại dương"
 browse genre="Phiêu lưu" location="Da Nang" date=2030-01-15 time=19:30
 showings 1
@@ -132,10 +143,10 @@ Ví dụ dòng JSON do CLI gửi khi Buyer đã xem sơ đồ của suất #2. K
 
 | Module                                             | Khi nào đọc                                                                                                                                                                                 |
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`ticket_auth.c`](src/server/ticket_auth.c)       | Muốn theo dõi `register`, `login`, `logout`, tạo tài khoản và đổi quyền. Mật khẩu được băm với salt riêng. Login gắn `user_id` vào phiên, logout đặt lại về 0. |
+| [`ticket_auth.c`](src/server/ticket_auth.c)       | Muốn theo dõi `register`, `login`, `logout`, tạo tài khoản và đổi quyền. Login so sánh mật khẩu rồi gắn `user_id` vào phiên, logout đặt lại về 0. |
 | [`ticket_catalog.c`](src/server/ticket_catalog.c) | Muốn theo dõi tìm phim, bộ lọc, danh sách phòng, thêm phim và xếp lịch. Lịch được kiểm tra theo thời lượng phim trước khi công bố hoặc cập nhật.                     |
 | [`ticket_booking.c`](src/server/ticket_booking.c) | Muốn hiểu cách dựng sơ đồ ghế, từ chối ghế ngoài phòng hay đã đặt, và bỏ cả lượt khi một ghế lỗi.                                                                |
-| [`ticket_store.c`](src/server/ticket_store.c) | Muốn xem cách đọc tệp JSON, tạo phòng mẫu, khóa dữ liệu và ghi tệp tạm trước khi thay tệp chính. |
+| [`ticket_store.c`](src/server/ticket_store.c) | Muốn xem cách đọc tệp JSON, khởi tạo dữ liệu rỗng, khóa dữ liệu và ghi tệp tạm trước khi thay tệp chính. |
 
 Mỗi phần tử `showings` nối phim với phòng và giờ. Phòng thuộc một rạp. `bookings` nối Buyer với suất chiếu và chứa mảng `seats` của lượt đặt. Server kiểm tra ghế trong từng suất trước khi ghi, nên mỗi suất có thể có ghế A1 riêng.
 
@@ -150,10 +161,10 @@ Mỗi phần tử `showings` nối phim với phòng và giờ. Phòng thuộc m
 ## Giao thức và lưu trữ
 
 - Mỗi yêu cầu và phản hồi là một đối tượng JSON UTF-8 kết thúc bằng LF, tối đa 4096 byte tính cả LF. Server trả trạng thái `OK` hoặc `ERROR` và phản hồi cùng `id` nếu đã đọc được ID hợp lệ. Lỗi không có ID hợp lệ và lỗi dòng quá dài trả `id: null`.
-- `SEARCH_MOVIES`, `BROWSE_MOVIES`, `GET_SHOWINGS` và `LIST_THEATERS` hỗ trợ `after_id`. Dùng `next_after_id` trong phản hồi để lấy trang tiếp theo.
+- `SEARCH_MOVIES`, `BROWSE_MOVIES`, `GET_SHOWINGS`, `LIST_CINEMAS` và `LIST_THEATERS` hỗ trợ `after_id`. Dùng `next_after_id` trong phản hồi để lấy trang tiếp theo. Buyer, Manager và Admin có thể liệt kê rạp bằng `cinemas` và lọc phòng theo rạp bằng `theaters cinema_id=ID`.
 - Client và server in mọi frame ra terminal theo dạng `[giờ] SEND|RECV fd=N | <frame>`. Dòng `SEND` được in ngay trước khi gửi, dòng `RECV` ngay khi nhận đủ đến LF, trước khi parse. Phần sau dấu `|` là nguyên bản frame trên socket, kể cả mật khẩu. Đặt `TICKET_TRACE=0` để tắt.
 - Server đóng kết nối không có request mới sau 30 phút và request gửi dở chưa có LF sau 30 giây, rồi ghi `TIMEOUT` vào log. Đặt `TICKET_IDLE_TIMEOUT` hoặc `TICKET_FRAME_TIMEOUT` (giây, 0 là tắt) trước khi chạy server để đổi, ví dụ `TICKET_IDLE_TIMEOUT=0 ./bin/server` khi demo dài.
-- `data/server.log` ghi `RECV` và `SEND`, với giá trị trường mật khẩu được che. Tài khoản, phim, suất và vé nằm trong các tệp JSON dưới `data/`. Mật khẩu được băm bằng PBKDF2-HMAC-SHA-256 với salt riêng.
+- `data/server.log` ghi `RECV` và `SEND`, với giá trị trường mật khẩu được che. Tài khoản, rạp, phòng, phim, suất và vé nằm trong các tệp JSON dưới `data/`. Mật khẩu được lưu nguyên văn (không băm) trong trường `password` của `users.json`.
 - `GET_SEATS` trả thêm thông tin `showing` gồm phòng và giờ chiếu. CLI gửi lại thông tin đó qua `expected_showing` trong `BOOK_TICKETS`. Server trả `SHOWING_CHANGED` nếu phòng hoặc giờ đã đổi. Trường này là tùy chọn đối với client gửi request trực tiếp.
 - Mutex giữ cả bước đọc, kiểm tra và ghi. Hai lượt đặt cùng ghế được xử lý lần lượt. Server ghi ra tệp tạm rồi dùng `rename()` để thay tệp chính sau khi ghi thành công.
 - Client xác nhận đặt vé bằng mã đặt chỗ. Giao thức TCP của đồ án truyền dữ liệu trực tiếp và phù hợp để demo trên localhost hoặc mạng lớp học.

@@ -28,12 +28,15 @@ static const Action actions[] = {
     {"GET_SHOWINGS",   BUYER | MANAGER,         ticket_showings},
     {"GET_SEATS",      BUYER,                   ticket_get_seats},
     {"BOOK_TICKETS",   BUYER,                   ticket_book},
-    {"LIST_THEATERS",  MANAGER,                 ticket_theaters},
+    {"LIST_THEATERS",  BUYER | MANAGER | ADMIN, ticket_theaters},
     {"ADD_MOVIE",      MANAGER,                 ticket_add_movie},
     {"ADD_SHOWING",    MANAGER,                 ticket_add_showing},
     {"UPDATE_SHOWING", MANAGER,                 ticket_update_showing},
     {"CREATE_USER",    ADMIN,                   ticket_create_user},
     {"SET_ROLE",       ADMIN,                   ticket_set_role},
+    {"LIST_CINEMAS",   BUYER | MANAGER | ADMIN, ticket_cinemas},
+    {"ADD_CINEMA",     ADMIN,                   ticket_add_cinema},
+    {"ADD_THEATER",    ADMIN,                   ticket_add_theater},
 };
 
 static const Action *find_action(const char *name)

@@ -1,15 +1,8 @@
 #include "ticket_server.h"
 
-#include <openssl/crypto.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
 #include <string.h>
 #include <wchar.h>
 #include <wctype.h>
-
-#define SALT_BYTES 16
-#define HASH_BYTES 32
-#define HASH_ITERATIONS 600000
 
 static int valid_username(const char *username)
 {
@@ -42,12 +35,6 @@ static int valid_password(const char *password)
 static int valid_role(const char *role)
 {
     return role && (!strcmp(role, "BUYER") || !strcmp(role, "MANAGER") || !strcmp(role, "ADMIN"));
-}
-
-static int hash_password(const char *password, const unsigned char *salt, unsigned char *hash)
-{
-    return PKCS5_PBKDF2_HMAC(password, -1, salt, SALT_BYTES, HASH_ITERATIONS,
-                            EVP_sha256(), HASH_BYTES, hash) == 1;
 }
 
 static TicketResult user_with_role(int user_id, const char *role)
@@ -89,21 +76,10 @@ static TicketResult insert_user(TicketStore *store, const char *username, const 
     if (find_username(store, username))
         return ticket_error("USERNAME_TAKEN", "That username already exists.");
 
-    unsigned char salt[SALT_BYTES], hash[HASH_BYTES];
-    char salt_hex[2 * SALT_BYTES + 1], hash_hex[2 * HASH_BYTES + 1];
-    int encoded = RAND_bytes(salt, sizeof(salt)) == 1 && hash_password(password, salt, hash) &&
-        OPENSSL_buf2hexstr_ex(salt_hex, sizeof(salt_hex), NULL, salt, sizeof(salt), '\0') == 1 &&
-        OPENSSL_buf2hexstr_ex(hash_hex, sizeof(hash_hex), NULL, hash, sizeof(hash), '\0') == 1;
-    OPENSSL_cleanse(hash, sizeof(hash));
-    if (!encoded)
-        return ticket_error("INTERNAL_ERROR", "Could not hash the password.");
-
     struct json_object *user = json_object_new_object();
     ticket_put_text(user, "username", username);
     ticket_put_text(user, "role", role);
-    ticket_put_text(user, "salt", salt_hex);
-    ticket_put_text(user, "password_hash", hash_hex);
-    OPENSSL_cleanse(hash_hex, sizeof(hash_hex));
+    ticket_put_text(user, "password", password);
     int id = ticket_append(store, "users", user);
     return id ? ticket_created("user_id", id) : ticket_store_error();
 }
@@ -128,12 +104,6 @@ TicketResult ticket_create_user(TicketSession *session, struct json_object *data
                        ticket_text(ticket_field(data, "role")));
 }
 
-static int decode_hex(const char *text, unsigned char *bytes, size_t length)
-{
-    size_t decoded;
-    return OPENSSL_hexstr2buf_ex(bytes, length, &decoded, text, '\0') == 1 && decoded == length;
-}
-
 TicketResult ticket_login(TicketSession *session, struct json_object *data)
 {
     const char *username = ticket_text(ticket_field(data, "username"));
@@ -142,24 +112,16 @@ TicketResult ticket_login(TicketSession *session, struct json_object *data)
         return ticket_invalid("Expected a valid username and password.");
 
     struct json_object *user = find_username(session->store, username);
-    unsigned char salt[SALT_BYTES] = {0}, stored_hash[HASH_BYTES], hash[HASH_BYTES];
-    if (user && (!decode_hex(ticket_string(user, "salt"), salt, sizeof(salt)) ||
-                 !decode_hex(ticket_string(user, "password_hash"), stored_hash, sizeof(stored_hash)) ||
-                 !valid_role(ticket_string(user, "role")))) {
-        OPENSSL_cleanse(stored_hash, sizeof(stored_hash));
+    if (!user)
+        return ticket_error("INVALID_CREDENTIALS", "Invalid username or password.");
+    const char *stored_password = ticket_text(ticket_field(user, "password"));
+    if (!stored_password || !valid_role(ticket_string(user, "role")))
         return ticket_store_error();
-    }
+    if (strcmp(password, stored_password))
+        return ticket_error("INVALID_CREDENTIALS", "Invalid username or password.");
 
-    TicketResult result = ticket_error("INVALID_CREDENTIALS", "Invalid username or password.");
-    if (!hash_password(password, salt, hash)) {
-        result = ticket_error("INTERNAL_ERROR", "Could not verify the password.");
-    } else if (user && CRYPTO_memcmp(hash, stored_hash, HASH_BYTES) == 0) {
-        session->user_id = ticket_number(user, "id");
-        result = user_with_role(session->user_id, ticket_string(user, "role"));
-    }
-    OPENSSL_cleanse(hash, sizeof(hash));
-    OPENSSL_cleanse(stored_hash, sizeof(stored_hash));
-    return result;
+    session->user_id = ticket_number(user, "id");
+    return user_with_role(session->user_id, ticket_string(user, "role"));
 }
 
 TicketResult ticket_logout(TicketSession *session, struct json_object *data)

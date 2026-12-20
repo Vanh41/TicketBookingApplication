@@ -177,18 +177,46 @@ TicketResult ticket_showings(TicketSession *session, struct json_object *data)
     return showing_page(session->store, after, (ShowingFilter){.movie_id = movie_id});
 }
 
-TicketResult ticket_theaters(TicketSession *session, struct json_object *data)
+TicketResult ticket_cinemas(TicketSession *session, struct json_object *data)
 {
     int after = page_cursor(data);
     if (after < 0)
         return ticket_invalid("Expected a positive after_id.");
 
+    Page page = {.items = json_object_new_array()};
+    struct json_object *cinemas = ticket_rows(session->store, "cinemas");
+    for (size_t i = 0; i < json_object_array_length(cinemas); i++) {
+        struct json_object *cinema = json_object_array_get_idx(cinemas, i);
+        if (ticket_number(cinema, "id") <= after)
+            continue;
+        struct json_object *row = json_object_new_object();
+        copy_field(row, "id", cinema, "id");
+        copy_field(row, "name", cinema, "name");
+        copy_field(row, "location", cinema, "location");
+        if (!page_add(&page, row))
+            break;
+    }
+    return page_result(page, "cinemas");
+}
+
+TicketResult ticket_theaters(TicketSession *session, struct json_object *data)
+{
+    int after = page_cursor(data);
+    struct json_object *cinema_value;
+    int has_cinema = json_object_object_get_ex(data, "cinema_id", &cinema_value);
+    int cinema_id = has_cinema ? ticket_id(cinema_value) : 0;
+    if (after < 0 || (has_cinema && !cinema_id))
+        return ticket_invalid("Expected positive cinema_id and/or after_id.");
+
     TicketStore *store = session->store;
+    if (has_cinema && !ticket_find(store, "cinemas", cinema_id))
+        return ticket_error("NOT_FOUND", "Cinema not found.");
     Page page = {.items = json_object_new_array()};
     struct json_object *theaters = ticket_rows(store, "theaters");
     for (size_t i = 0; i < json_object_array_length(theaters); i++) {
         struct json_object *theater = json_object_array_get_idx(theaters, i);
-        if (ticket_number(theater, "id") <= after)
+        if (ticket_number(theater, "id") <= after ||
+            (has_cinema && ticket_number(theater, "cinema_id") != cinema_id))
             continue;
         struct json_object *cinema = ticket_find(store, "cinemas", ticket_number(theater, "cinema_id"));
         if (!cinema) {
@@ -207,6 +235,40 @@ TicketResult ticket_theaters(TicketSession *session, struct json_object *data)
             break;
     }
     return page_result(page, "theaters");
+}
+
+TicketResult ticket_add_cinema(TicketSession *session, struct json_object *data)
+{
+    const char *name = ticket_text(ticket_field(data, "name"));
+    const char *location = ticket_text(ticket_field(data, "location"));
+    if (!ticket_valid_text(name, 1, 100) || !ticket_valid_text(location, 1, 30))
+        return ticket_invalid("Expected a cinema name (1–100 characters) and location (1–30 characters).");
+
+    struct json_object *cinema = json_object_new_object();
+    ticket_put_text(cinema, "name", name);
+    ticket_put_text(cinema, "location", location);
+    int id = ticket_append(session->store, "cinemas", cinema);
+    return id ? ticket_created("cinema_id", id) : ticket_store_error();
+}
+
+TicketResult ticket_add_theater(TicketSession *session, struct json_object *data)
+{
+    int cinema_id = ticket_number(data, "cinema_id");
+    const char *name = ticket_text(ticket_field(data, "name"));
+    int rows = ticket_number(data, "rows"), columns = ticket_number(data, "columns");
+    if (!cinema_id || !ticket_valid_text(name, 1, 100) ||
+        rows < 1 || rows > 26 || columns < 1 || columns > 20)
+        return ticket_invalid("Expected cinema_id, theater name (1–100 characters), 1–26 rows and 1–20 columns.");
+    if (!ticket_find(session->store, "cinemas", cinema_id))
+        return ticket_error("NOT_FOUND", "Cinema not found.");
+
+    struct json_object *theater = json_object_new_object();
+    ticket_put_number(theater, "cinema_id", cinema_id);
+    ticket_put_text(theater, "name", name);
+    ticket_put_number(theater, "rows", rows);
+    ticket_put_number(theater, "columns", columns);
+    int id = ticket_append(session->store, "theaters", theater);
+    return id ? ticket_created("theater_id", id) : ticket_store_error();
 }
 
 TicketResult ticket_add_movie(TicketSession *session, struct json_object *data)

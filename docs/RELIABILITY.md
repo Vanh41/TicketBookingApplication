@@ -37,7 +37,7 @@ Các hành vi bên dưới được xác định từ phạm vi kiểm tra trong
 
 ## Chạy kiểm thử và đối chiếu dữ liệu
 
-Từ thư mục gốc, chạy `make test` để build và chạy 60 ca tích hợp. Mỗi ca khởi động server trên cổng thử qua localhost trong thư mục tạm, với các tệp JSON và log riêng. Ca CLI chạy binary thật, một số ca mở pseudo-terminal để kiểm tra nhập mật khẩu. Bộ test đặt `TICKET_TRACE=0` để tắt phần in frame ra terminal, riêng ca 58 bật lại để kiểm tra phần in này. `race()` dùng barrier để đưa các yêu cầu vào cùng thời điểm gửi. Các ca đồng thời kiểm tra cả phản hồi và bản ghi sau khi các yêu cầu hoàn tất. [Bộ khởi chạy test](../tests/ticket_booking_test.py#L64) · [Hàm đồng bộ](../tests/ticket_booking_test.py#L213) · [Bảng test và rubric](../tests/TEST_CASES.md)
+Từ thư mục gốc, chạy `make test` để build và chạy 62 ca tích hợp. Mỗi ca khởi động server trên cổng thử qua localhost trong thư mục tạm, với các tệp JSON và log riêng. Ca CLI chạy binary thật, một số ca mở pseudo-terminal để kiểm tra nhập mật khẩu. Bộ test đặt `TICKET_TRACE=0` để tắt phần in frame ra terminal, riêng ca 58 bật lại để kiểm tra phần in này. `race()` dùng barrier để đưa các yêu cầu vào cùng thời điểm gửi. Các ca đồng thời kiểm tra cả phản hồi và bản ghi sau khi các yêu cầu hoàn tất. [Bộ khởi chạy test](../tests/ticket_booking_test.py#L64) · [Hàm đồng bộ](../tests/ticket_booking_test.py#L231) · [Bảng test và rubric](../tests/TEST_CASES.md)
 
 Để chạy riêng ba ca về xếp lịch và đặt ghế với binary mặc định, dùng các lệnh sau.
 
@@ -62,7 +62,7 @@ Mở `$demo_dir/data/bookings.json` ở terminal khác hoặc trong editor để
 | Dấu hiệu | Kiểm tra |
 | --- | --- |
 | Client báo lỗi kết nối | Kiểm tra server đã in thông báo lắng nghe và hai đầu dùng cùng cổng. CLI nhận địa chỉ IPv4, ví dụ `127.0.0.1`. |
-| Server báo cổng đang được sử dụng | Chọn cổng khác cho cả hai chương trình, ví dụ `./bin/server 43636` và `./bin/client 127.0.0.1 43636`. |
+| Server báo cổng đang được sử dụng | Chọn cổng khác cho cả hai chương trình, ví dụ `./bin/server 40123` và `./bin/client 127.0.0.1 40123`. |
 | Đăng nhập lại thất bại sau khi chuyển thư mục | Đối chiếu thư mục làm việc chứa `data/users.json` và xác nhận đã khởi tạo đúng Admin với `--init-admin`. |
 | Đặt ghế báo `SHOWING_CHANGED` hoặc `SEAT_UNAVAILABLE` | Mở lại `seats SHOWING_ID` để xem lịch và ghế hiện tại rồi chọn lại. |
 | Mất phản hồi ngay sau khi gửi lệnh đặt | Mở kết nối mới và xem lại sơ đồ. Trong môi trường demo, đối chiếu log và xem `bookings.json` theo suất, ghế và người dùng để xác định lượt đặt đã được lưu hay chưa. |

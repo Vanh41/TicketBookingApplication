@@ -1,6 +1,6 @@
 # Giao thức TCP và lệnh CLI
 
-Client dòng lệnh và server giao tiếp bằng JSON Lines UTF-8 trên TCP IPv4. Server mặc định dùng cổng `3636`. Bảng bên dưới ánh xạ cả 14 action sang lệnh CLI, quyền và dữ liệu trả về. [Bảng lệnh CLI](../src/client/ticket_cli.c#L21) · [Bảng điều phối server](../src/server/request_handler.c)
+Client dòng lệnh và server giao tiếp bằng JSON Lines UTF-8 trên TCP IPv4. Server mặc định dùng cổng `123`. Bảng bên dưới ánh xạ cả 17 action sang lệnh CLI, quyền và dữ liệu trả về. [Bảng lệnh CLI](../src/client/ticket_cli.c#L21) · [Bảng điều phối server](../src/server/request_handler.c#L22)
 
 ## Định dạng thông điệp
 
@@ -28,7 +28,7 @@ Mỗi kết nối mới là một phiên Guest. Gửi `LOGIN` và các yêu cầ
 
 ## Bảng action
 
-Các trường trong ngoặc vuông là tùy chọn. Với ba lệnh nhận mật khẩu, CLI hỏi riêng nếu bỏ đối số mật khẩu trong terminal tương tác. Khi chạy qua stdin từ script, CLI yêu cầu đối số mật khẩu trong dòng lệnh ứng dụng. `help`, `exit` và `quit` được xử lý tại client.
+Các trường trong ngoặc vuông là tùy chọn. Với ba lệnh nhận mật khẩu, CLI hỏi riêng nếu bỏ đối số mật khẩu trong terminal tương tác. Sau khi `register` thành công trong terminal tương tác, CLI gửi thêm `LOGIN` bằng cùng thông tin tài khoản. Khi chạy qua stdin từ script, CLI yêu cầu đối số mật khẩu trong dòng lệnh ứng dụng và dùng lệnh `login` riêng. `help`, `clear`, `exit` và `quit` được xử lý tại client.
 
 Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in mã lỗi rồi CLI tiếp tục đọc lệnh. Lỗi gửi, đóng kết nối khi đang chờ phản hồi hoặc phản hồi sai cấu trúc làm CLI dừng với mã thoát khác 0. Script dùng CLI cần đọc kết quả của từng lệnh. [Xử lý phản hồi](../src/client/ticket_cli.c#L461) · [Mã thoát](../src/client/main.c#L71)
 
@@ -42,12 +42,15 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 | `GET_SHOWINGS` · `showings MOVIE_ID [after_id=ID]` | Buyer, Manager | `movie_id`, [`after_id`] | `showings`, [`next_after_id`] |
 | `GET_SEATS` · `seats SHOWING_ID` | Buyer | `showing_id` | `layout`, `booked`, `showing` |
 | `BOOK_TICKETS` · `book SHOWING_ID SEAT [SEAT ...]` | Buyer | `showing_id`, `seats`, [`expected_showing`] | `booking_id` |
-| `LIST_THEATERS` · `theaters [after_id=ID]` | Manager | [`after_id`] | `theaters`, [`next_after_id`] |
+| `LIST_THEATERS` · `theaters [cinema_id=ID] [after_id=ID]` | Buyer, Manager, Admin | [`cinema_id`], [`after_id`] | `theaters`, [`next_after_id`] |
 | `ADD_MOVIE` · `add-movie "TITLE" "GENRE" MINUTES "DESCRIPTION"` | Manager | `title`, `genre`, `duration`, `description` | `movie_id` |
 | `ADD_SHOWING` · `add-showing MOVIE_ID THEATER_ID "YYYY-MM-DD HH:MM" [...]` | Manager | `movie_id`, `slots` gồm 1–10 object có `theater_id`, `starts_at` | `showing_ids` theo thứ tự đầu vào |
 | `UPDATE_SHOWING` · `update-showing SHOWING_ID theater_id=ID` hoặc `starts_at="YYYY-MM-DD HH:MM"` | Manager | `showing_id` và ít nhất một trong hai trường `theater_id`, `starts_at` | `showing` gồm `id`, `theater_id`, `starts_at` |
 | `CREATE_USER` · `create-user USER ROLE [PASSWORD]` | Admin | `username`, `password`, `role` | `user_id` |
 | `SET_ROLE` · `set-role USER_ID ROLE` | Admin | `user_id`, `new_role` | `user_id`, `role` |
+| `LIST_CINEMAS` · `cinemas [after_id=ID]` | Buyer, Manager, Admin | [`after_id`] | `cinemas`, [`next_after_id`] |
+| `ADD_CINEMA` · `add-cinema "NAME" "LOCATION"` | Admin | `name`, `location` | `cinema_id` |
+| `ADD_THEATER` · `add-theater CINEMA_ID "NAME" ROWS COLUMNS` | Admin | `cinema_id`, `name`, `rows`, `columns` | `theater_id` |
 
 ## Quy tắc dữ liệu
 
@@ -56,6 +59,8 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 - **Thêm phim và xếp lịch.** Tên dài 1–100 ký tự, thể loại 1–30, mô tả 0–500 và thời lượng là số nguyên 1–500 phút. `starts_at` dùng `YYYY-MM-DD HH:MM` với ngày hợp lệ và giờ 24 tiếng. Một yêu cầu `UPDATE_SHOWING` có thể gửi cả phòng lẫn giờ. [Kiểm tra và thêm phim](../src/server/ticket_catalog.c) · [Kiểm tra ngày giờ](../src/server/ticket_store.c)
 - **Sơ đồ và ghế.** `layout` là chuỗi dạng `"6x10"`. `booked` là mảng mã ghế đã đặt. `showing` trong `GET_SEATS` có `theater_id` và `starts_at`. `seats` trong `BOOK_TICKETS` có 1–10 mã riêng biệt nằm trong sơ đồ. Mã gồm chữ cái in hoa chỉ hàng và số cột, ví dụ `A1` hoặc `F10`. CLI chuyển chữ cái đầu sang in hoa. Để đặt theo thông tin vừa xem, gửi object `showing` từ `GET_SEATS` làm `expected_showing` của cùng suất. CLI tự làm bước này khi đã lưu sơ đồ của suất. [Đọc sơ đồ và kiểm tra ghế](../src/server/ticket_booking.c) · [Lưu thông tin suất trên CLI](../src/client/ticket_cli.c#L437)
 
+- **Rạp và phòng chiếu.** Admin tạo rạp với tên dài 1–100 ký tự và địa điểm dài 1–30 ký tự. Khi tạo phòng chiếu, rạp phải tồn tại, tên phòng dài 1–100 ký tự, số hàng nằm trong 1–26 và số cột trong 1–20. Người dùng đã đăng nhập có thể xem danh sách rạp và phòng, lọc phòng theo `cinema_id` của rạp tồn tại.
+
 ## Dữ liệu danh sách và phân trang
 
 | Mảng | Trường trên mỗi phần tử |
@@ -63,6 +68,7 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 | `movies` | `id`, `title`, `genre`, `duration` |
 | `showings` | `id`, `movie_id`, `title`, `genre`, `cinema`, `theater`, `location`, `starts_at` |
 | `theaters` | `id`, `cinema`, `location`, `theater`, `rows`, `columns` |
+| `cinemas` | `id`, `name`, `location` |
 
 Ở trang đầu, bỏ `after_id`. Khi có `next_after_id`, giữ nguyên action và bộ lọc, rồi gửi giá trị đó làm `after_id` ở trang tiếp theo. Mỗi trang sắp xếp tăng theo ID, chứa tối đa 30 dòng và có thể ngắn hơn do giới hạn kích thước. Trang cuối bỏ trường `next_after_id`. CLI in cursor để người dùng tự lấy trang sau. [Phân trang server](../src/server/ticket_catalog.c) · [Hiển thị danh sách](../src/client/ticket_cli.c#L339)
 

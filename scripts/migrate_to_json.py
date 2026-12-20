@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import fcntl
+from getpass import getpass
 import json
 import os
 from pathlib import Path
@@ -45,16 +46,51 @@ def read_legacy(source):
 
         data = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY id")]
                 for table in PREVIOUS_FILENAMES}
-        for user in data["users"]:
-            user["salt"] = user["salt"].hex()
-            user["password_hash"] = user["password_hash"].hex()
-
         bookings = {booking["id"]: booking for booking in data["bookings"]}
         for booking in bookings.values():
             booking["seats"] = []
         for row in db.execute("SELECT booking_id, seat FROM booked_seats ORDER BY booking_id, seat"):
             bookings[row["booking_id"]]["seats"].append(row["seat"])
     return data
+
+
+def upgrade_passwords(users):
+    for user in users:
+        if "password" not in user:
+            while True:
+                password = getpass(f"New password for {user['username']}: ")
+                if 6 <= len(password) <= 32 and not any(
+                    char.isspace() or ord(char) < 32 or ord(char) == 127 for char in password
+                ):
+                    user["password"] = password
+                    break
+                print("Use 6–32 characters without spaces or control characters.")
+        user.pop("salt", None)
+        user.pop("password_hash", None)
+
+
+def write_json(path, rows):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as file:
+        json.dump(rows, file, ensure_ascii=False, indent=2)
+        file.write("\n")
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def reset_passwords(directory):
+    destination = directory / "users.json"
+    lock_fd = os.open(directory / ".tickets.lock", os.O_CREAT | os.O_RDWR, 0o600)
+    with os.fdopen(lock_fd, "rb") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        users = json.loads(destination.read_text(encoding="utf-8"))
+        if not isinstance(users, list):
+            raise ValueError("Expected a user array.")
+        upgrade_passwords(users)
+        with tempfile.TemporaryDirectory(dir=directory, prefix=".tickets-passwords.") as staging:
+            path = Path(staging) / destination.name
+            write_json(path, users)
+            os.replace(path, destination)
 
 
 def migrate(directory):
@@ -69,16 +105,12 @@ def migrate(directory):
         data = read_previous_data(directory)
         if not isinstance(data, dict) or any(not isinstance(data.get(key), list) for key in destinations):
             raise ValueError("The earlier ticket data is missing one or more collections.")
+        upgrade_passwords(data["users"])
 
         with tempfile.TemporaryDirectory(dir=directory, prefix=".tickets-migration.") as staging:
             for key, destination in destinations.items():
                 path = Path(staging) / destination.name
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as file:
-                    json.dump(data[key], file, ensure_ascii=False, indent=2)
-                    file.write("\n")
-                    file.flush()
-                    os.fsync(file.fileno())
+                write_json(path, data[key])
 
             published = []
             try:
@@ -95,8 +127,13 @@ def migrate(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path("data"), help="Directory containing earlier ticket data")
+    parser.add_argument("--reset-passwords", action="store_true", help="Set passwords for accounts from the previous format")
     args = parser.parse_args()
     try:
+        if args.reset_passwords:
+            reset_passwords(args.data_dir)
+            print("Updated account passwords.")
+            return
         data = migrate(args.data_dir)
     except (OSError, ValueError, sqlite3.Error) as error:
         parser.exit(1, f"{error}\n")
