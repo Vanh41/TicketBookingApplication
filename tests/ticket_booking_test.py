@@ -63,6 +63,23 @@ class TicketTest(unittest.TestCase):
         self.process = None
         self.addCleanup(self.stop_server)
         self.names = itertools.count(1)
+        data = self.cwd / "data"
+        data.mkdir()
+        fixtures = {
+            "users": [], "movies": [], "showings": [], "bookings": [],
+            "cinemas": [
+                {"id": 1, "name": "Cinema Hanoi", "location": "Hanoi"},
+                {"id": 2, "name": "Cinema Da Nang", "location": "Da Nang"},
+            ],
+            "theaters": [
+                {"id": 1, "cinema_id": 1, "name": "Room 1", "rows": 6, "columns": 10},
+                {"id": 2, "cinema_id": 1, "name": "Room 2", "rows": 5, "columns": 8},
+                {"id": 3, "cinema_id": 2, "name": "Room 1", "rows": 6, "columns": 10},
+                {"id": 4, "cinema_id": 2, "name": "Room 2", "rows": 4, "columns": 8},
+            ],
+        }
+        for collection, rows in fixtures.items():
+            (data / f"{collection}.json").write_text(json.dumps(rows), encoding="utf-8")
         self.start_server()
 
     def start_server(self):
@@ -360,7 +377,8 @@ class AuthTests(TicketTest):
     def test_10_roles_and_live_permission_changes(self):
         admin = self.admin()
         buyer, uid, _ = self.user()
-        self.error(buyer.call("LIST_THEATERS"), "PERMISSION_DENIED")
+        self.error(buyer.call("ADD_MOVIE"), "PERMISSION_DENIED")
+        self.ok(buyer.call("LIST_THEATERS"))
         self.ok(admin.call("SET_ROLE", user_id=uid, new_role="MANAGER"))
         self.ok(buyer.call("LIST_THEATERS"))
         self.ok(buyer.call("SEARCH_MOVIES", title="anything"))
@@ -389,16 +407,18 @@ class AuthTests(TicketTest):
         self.ok(admin.call("SET_ROLE", user_id=1, new_role="ADMIN"))
         self.assertEqual(self.stored_row("users", 1)["role"], "ADMIN")
 
-    def test_12_hashes_are_salted_and_unique(self):
+    def test_12_passwords_are_saved_and_compared(self):
         self.user()
         self.user()
         first, second = self.stored("users")
         for row in (first, second):
-            self.assertEqual(len(bytes.fromhex(row["password_hash"])), 32)
-            self.assertEqual(len(bytes.fromhex(row["salt"])), 16)
-        self.assertNotEqual(first["password_hash"], second["password_hash"])
-        self.assertNotEqual(first["salt"], second["salt"])
-        self.assertNotIn(SECRET.encode(), self.store_file("users").read_bytes())
+            self.assertEqual(set(row), {"id", "username", "role", "password"})
+            self.assertEqual(row["password"], SECRET)
+            conn = self.connect()
+            self.error(conn.call("LOGIN", username=row["username"], password="wrong_password"),
+                       "INVALID_CREDENTIALS")
+            self.assertEqual(self.ok(conn.call("LOGIN", username=row["username"], password=SECRET))["user_id"],
+                             row["id"])
 
     def test_13_duplicate_concurrent_registration_has_one_winner(self):
         first, second = self.connect(), self.connect()
@@ -433,12 +453,15 @@ class AuthTests(TicketTest):
             "GET_SHOWINGS": ({"BUYER", "MANAGER"}, "INVALID_REQUEST"),
             "GET_SEATS": ({"BUYER"}, "INVALID_REQUEST"),
             "BOOK_TICKETS": ({"BUYER"}, "INVALID_REQUEST"),
-            "LIST_THEATERS": ({"MANAGER"}, "OK"),
+            "LIST_THEATERS": ({"BUYER", "MANAGER", "ADMIN"}, "OK"),
             "ADD_MOVIE": ({"MANAGER"}, "INVALID_REQUEST"),
             "ADD_SHOWING": ({"MANAGER"}, "INVALID_REQUEST"),
             "UPDATE_SHOWING": ({"MANAGER"}, "INVALID_REQUEST"),
             "CREATE_USER": ({"ADMIN"}, "INVALID_REQUEST"),
             "SET_ROLE": ({"ADMIN"}, "INVALID_REQUEST"),
+            "LIST_CINEMAS": ({"BUYER", "MANAGER", "ADMIN"}, "OK"),
+            "ADD_CINEMA": ({"ADMIN"}, "INVALID_REQUEST"),
+            "ADD_THEATER": ({"ADMIN"}, "INVALID_REQUEST"),
         }
         connections = {"GUEST": guest, "BUYER": buyer, "MANAGER": manager, "ADMIN": admin}
         for role, conn in connections.items():
@@ -576,6 +599,43 @@ class CatalogTests(TicketTest):
         self.assertEqual([(r["id"], r["location"], r["rows"], r["columns"]) for r in rows],
                          [(1, "Hanoi", 6, 10), (2, "Hanoi", 5, 8), (3, "Da Nang", 6, 10), (4, "Da Nang", 4, 8)])
         self.assertEqual([r["id"] for r in self.ok(manager.call("LIST_THEATERS", after_id=2))["theaters"]], [3, 4])
+        buyer, _, username = self.user()
+        self.assertEqual([r["id"] for r in self.ok(buyer.call("LIST_CINEMAS"))["cinemas"]], [1, 2])
+        self.assertEqual([r["id"] for r in self.ok(buyer.call("LIST_THEATERS", cinema_id=1))["theaters"]], [1, 2])
+        self.assertEqual([r["id"] for r in self.ok(buyer.call("LIST_THEATERS", cinema_id=2, after_id=3))["theaters"]], [4])
+        for value in (0, -1, "1", None, True):
+            self.error(buyer.call("LIST_THEATERS", cinema_id=value), "INVALID_REQUEST")
+        self.error(buyer.call("LIST_THEATERS", cinema_id=999), "NOT_FOUND")
+        result = self.cli(f"login {username} {SECRET}", "cinemas", "theaters cinema_id=1", "exit")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Cinema Hanoi / Room 1", result.stdout)
+        self.assertIn("Cinema Hanoi / Room 2", result.stdout)
+        self.assertNotIn("Cinema Da Nang / Room", result.stdout)
+
+    def test_48_admin_cinema_and_theater_validation(self):
+        admin = self.admin()
+        cinema = {"name": "Rạp mới", "location": "Hue"}
+        for field, values in (("name", ("", "x" * 101, None)),
+                              ("location", ("", "x" * 31, 1))):
+            for value in values:
+                self.error(admin.call("ADD_CINEMA", **{**cinema, field: value}), "INVALID_REQUEST")
+        self.assertEqual(len(self.stored("cinemas")), 2)
+        cinema_id = self.ok(admin.call("ADD_CINEMA", **cinema))["cinema_id"]
+        theater = {"cinema_id": cinema_id, "name": "Phòng 1", "rows": 26, "columns": 20}
+        for field, values in (("cinema_id", (0, "3", True)), ("name", ("", "x" * 101)),
+                              ("rows", (0, 27, True)), ("columns", (0, 21, 2.5))):
+            for value in values:
+                self.error(admin.call("ADD_THEATER", **{**theater, field: value}), "INVALID_REQUEST")
+        self.error(admin.call("ADD_THEATER", **{**theater, "cinema_id": 999}), "NOT_FOUND")
+        self.assertEqual(len(self.stored("theaters")), 4)
+        theater_id = self.ok(admin.call("ADD_THEATER", **theater))["theater_id"]
+        self.assertEqual(self.stored_row("theaters", theater_id), {**theater, "id": theater_id})
+        self.assertEqual(self.ok(admin.call("LIST_CINEMAS", after_id=2))["cinemas"],
+                         [{**cinema, "id": cinema_id}])
+        self.assertEqual(self.ok(admin.call("LIST_THEATERS", after_id=4))["theaters"],
+                         [{"id": theater_id, "cinema": cinema["name"], "location": cinema["location"],
+                           "theater": theater["name"], "rows": 26, "columns": 20}])
+        self.error(admin.call("LIST_CINEMAS", after_id=0), "INVALID_REQUEST")
 
 
 class ScheduleTests(TicketTest):
@@ -855,6 +915,36 @@ class Terminal:
 
 
 class CliTests(TicketTest):
+    def test_49_cli_book_at_admin_created_theater(self):
+        self.stop_server()
+        self.cwd = self.cwd / "fresh"
+        self.cwd.mkdir()
+        self.assertEqual(self.bootstrap().returncode, 0)
+        self.assertEqual(self.stored("cinemas"), [])
+        self.assertEqual(self.stored("theaters"), [])
+        self.start_server()
+        result = self.cli(
+            f"login rootadmin {SECRET}", "cinemas", 'add-cinema "Rạp Huế" "Hue"',
+            'add-theater 1 "Phòng VIP" 2 3', "theaters",
+            f"create-user sales MANAGER {SECRET}", "logout",
+            f"login sales {SECRET}", "theaters",
+            'add-movie "Đại Dương" "Phiêu lưu" 120 "Chuyến đi biển"',
+            f'add-showing 1 1 "{DATE} 18:00"', "logout",
+            f"register movie_buyer {SECRET}", f"login movie_buyer {SECRET}",
+            "browse location=Hue", "seats 1", "book 1 B3", "seats 1", "exit",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for output in ("Created cinema #1.", "Created theater #1.", "Rạp Huế / Phòng VIP",
+                       "2x3 seats", "Booking #1 confirmed.", "B3", "XX"):
+            self.assertIn(output, result.stdout)
+        self.assertNotRegex(result.stdout, r"INVALID_|NOT_FOUND|PERMISSION_DENIED|Usage:")
+        self.assertEqual(self.stored_values("bookings", "showing_id", "seats"), [(1, ["B3"])])
+        self.stop_server()
+        self.start_server()
+        result = self.cli(f"login movie_buyer {SECRET}", "seats 1", "exit")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("XX", result.stdout)
+
     def test_38_cli_demo_for_all_roles(self):
         self.assertEqual(self.bootstrap().returncode, 0)
         result = self.cli(
@@ -909,19 +999,92 @@ class CliTests(TicketTest):
     def test_41_cli_hides_interactive_password(self):
         terminal = Terminal(self.cwd, [BIN / "client", "127.0.0.1", str(self.port)])
         self.addCleanup(terminal.close)
-        terminal.expect("tickets> ")
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"Movie tickets | Guest", result)
+        self.assertIn(b"GET STARTED", result)
+        self.assertIn(b"\x1b[2J\x1b[H", result)
+        self.assertIn(b"register USER [PASSWORD]", result)
+        self.assertIn(b"login USER [PASSWORD]", result)
+        self.assertIn(b"\x1b[1m", result)
+        self.assertNotRegex(result, rb"\x1b\[[0-9;]*3[0-7]m")
+        terminal.send("unknown-command")
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"Unknown command", result)
+        self.assertNotIn("RECV", (self.cwd / "data/server.log").read_text())
         terminal.send("register terminal_user")
         terminal.expect("Password: ")
         terminal.send(SECRET)
         result = terminal.expect("tickets> ")
         self.assertIn(b"Created user #1", result)
+        self.assertIn(b"Account created successfully.", result)
+        self.assertIn(b"Logged in as BUYER", result)
+        self.assertIn(b"Movie tickets | Buyer", result)
+        self.assertIn(b"SEATS & BOOKING", result)
         self.assertNotIn(SECRET.encode(), result)
+        terminal.send("logout")
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"Movie tickets | Guest", result)
+        self.assertNotIn(SECRET.encode(), result)
+        terminal.send("register terminal_user")
+        terminal.expect("Password: ")
+        terminal.send(SECRET)
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"USERNAME_TAKEN", result)
+        self.assertIn(b"Movie tickets | Guest", result)
+        self.assertNotIn(b"Logged in as BUYER", result)
         terminal.send("login terminal_user")
         terminal.expect("Password: ")
         terminal.send(SECRET)
         result = terminal.expect("tickets> ")
         self.assertIn(b"Logged in as BUYER", result)
+        self.assertIn(b"Movie tickets | Buyer", result)
+        self.assertLess(result.index(b"Movie tickets | Buyer"), result.index(b"Logged in as BUYER"))
+        self.assertIn(b"book SHOWING_ID SEAT", result)
+        self.assertNotIn(b"add-cinema", result)
         self.assertNotIn(SECRET.encode(), result)
+        terminal.send("browse")
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"Movie tickets | Buyer", result)
+        self.assertIn(b"\x1b[2J\x1b[H", result)
+        terminal.send("clear")
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"\x1b[2J\x1b[H", result)
+        self.assertIn(b"Movie tickets | Buyer", result)
+        self.assertNotIn(b"Unknown command", result)
+        terminal.send("logout")
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"Movie tickets | Guest", result)
+        self.assertNotIn(b"book SHOWING_ID", result)
+        self.assertEqual(self.bootstrap().returncode, 0)
+        terminal.send("login rootadmin")
+        terminal.expect("Password: ")
+        terminal.send(SECRET)
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"Movie tickets | Admin", result)
+        self.assertIn(b"ACCOUNTS & PERMISSIONS", result)
+        self.assertIn(b"CINEMAS & THEATERS", result)
+        self.assertIn(b"add-cinema", result)
+        self.assertIn(b"create-user", result)
+        self.assertNotIn(b"add-movie", result)
+        terminal.send("create-user sales MANAGER")
+        terminal.expect("Password: ")
+        terminal.send(SECRET)
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"Movie tickets | Admin", result)
+        self.assertIn(b"Created user #3", result)
+        terminal.send("logout")
+        terminal.expect("tickets> ")
+        terminal.send("login sales")
+        terminal.expect("Password: ")
+        terminal.send(SECRET)
+        result = terminal.expect("tickets> ")
+        self.assertIn(b"Movie tickets | Sales manager", result)
+        self.assertIn(b"MOVIES", result)
+        self.assertIn(b"SHOWTIMES", result)
+        self.assertIn(b"add-movie", result)
+        self.assertIn(b"add-showing", result)
+        self.assertNotIn(b"create-user", result)
+        self.assertNotIn(b"book SHOWING_ID", result)
         terminal.send("exit")
         terminal.expect("Goodbye!")
 
@@ -1022,6 +1185,8 @@ class CliTests(TicketTest):
         setup = terminal.expect("An admin account is configured.")
         self.assertNotIn(SECRET.encode(), setup)
         self.assertEqual(self.stored_values("users", "username", "role"), [("first_admin", "ADMIN")])
+        for collection in ("cinemas", "theaters", "movies", "showings", "bookings"):
+            self.assertEqual(self.stored(collection), [])
 
         self.start_server()
         result = self.cli(f"login first_admin {SECRET}", f"create-user sample_manager MANAGER {SECRET}", "exit")

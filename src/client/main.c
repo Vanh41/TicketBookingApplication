@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "client.h"
+#include "common.h"
 
 int main(int argc, char *argv[])
 {
@@ -16,7 +17,7 @@ int main(int argc, char *argv[])
     if (argc != 3)
     {
         fprintf(stderr, "Usage: %s <Server_IP> <Port>\n", argv[0]);
-        fprintf(stderr, "Example: %s 127.0.0.1 3636\n", argv[0]);
+        fprintf(stderr, "Example: %s 127.0.0.1 %d\n", argv[0], SERVER_PORT);
         return EXIT_FAILURE;
     }
 

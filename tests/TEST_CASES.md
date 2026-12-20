@@ -25,7 +25,7 @@ Chạy từ thư mục dự án với Python 3, trình biên dịch C và các t
 make test
 ```
 
-Bộ test chạy **47 ca** qua TCP IPv4 trên localhost. Mỗi ca có cơ sở dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 47 tests` và `OK`.
+Bộ test chạy **49 ca** qua TCP IPv4 trên localhost. Mỗi ca có cơ sở dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 49 tests` và `OK`.
 
 Có thể chạy riêng một ca bằng tên in ra khi chạy bộ test.
 
@@ -54,7 +54,7 @@ python3 tests/ticket_booking_test.py BookingTests.test_33_concurrent_overlapping
 
 ### 1. Build và tạo dữ liệu thử riêng
 
-Trong terminal server, chạy từ thư mục dự án. Cổng `43636` dùng riêng cho demo. Lưu lại đường dẫn dữ liệu được in ra để xem log và khởi động lại đúng cơ sở dữ liệu.
+Trong terminal server, chạy từ thư mục dự án. Cổng `40123` dùng riêng cho demo. Lưu lại đường dẫn dữ liệu được in ra để xem log và khởi động lại đúng cơ sở dữ liệu.
 
 ```bash
 make
@@ -64,25 +64,32 @@ printf 'Demo data: %s\n' "$demo_dir"
 (
   cd "$demo_dir" &&
   "$project_root/bin/server" --init-admin admin &&
-  "$project_root/bin/server" 43636
+  "$project_root/bin/server" 40123
 )
 ```
 
-Khi được hỏi mật khẩu Admin, nhập `Admin1234`. Server in dòng đang lắng nghe cổng `43636`. Mở terminal client từ thư mục dự án cho mỗi vai trò. Các bước cần đồng thời hai Buyer có thể dùng hai cửa sổ client trên cùng máy.
+Khi được hỏi mật khẩu Admin, nhập `Admin1234`. Server in dòng đang lắng nghe cổng `40123`. Mở terminal client từ thư mục dự án cho mỗi vai trò. Các bước cần đồng thời hai Buyer có thể dùng hai cửa sổ client trên cùng máy.
 
 ```bash
-./bin/client 127.0.0.1 43636
+./bin/client 127.0.0.1 40123
 ```
 
 Client báo đã kết nối và hiện dấu nhắc `tickets>`. Nhập từng dòng lệnh bên dưới rồi trả lời dấu nhắc mật khẩu khi xuất hiện. Các ID ví dụ giả định dùng thư mục demo mới. Khi server trả ID khác, dùng ID thực tế cho các bước sau.
 
-### 2. Admin tạo tài khoản và gán quyền
+### 2. Admin tạo tài khoản, gán quyền và tạo rạp, phòng
 
 ```text
 login admin
 create-user manager BUYER
 set-role 2 MANAGER
 create-user buyer_b BUYER
+add-cinema "Cinema Hanoi" "Hanoi"
+add-cinema "Cinema Da Nang" "Da Nang"
+add-theater 1 "Room 1" 6 10
+add-theater 1 "Room 2" 5 8
+add-theater 2 "Room 1" 6 10
+add-theater 2 "Room 2" 4 8
+theaters
 ```
 
 Dùng `Manager1234` cho `manager` và `BuyerB1234` cho `buyer_b`. Kết quả lần lượt là Admin đăng nhập, tạo user #2, đổi user #2 sang MANAGER và tạo user #3. Có thể thử `set-role 999 BUYER` để nhận `NOT_FOUND` và `set-role 1 BUYER` để nhận `PERMISSION_DENIED` vì đây là Admin cuối.
@@ -115,12 +122,13 @@ Hai lệnh đầu trả `SHOWING_CONFLICT`. Lệnh thứ ba trả `NOT_FOUND`. K
 
 ### 4. Buyer đăng ký, tìm phim và chọn nhiều ghế
 
-Trong terminal Buyer A, dùng `BuyerA1234` khi đăng ký và đăng nhập.
+Trong terminal Buyer A, dùng `BuyerA1234` khi đăng ký. Client tương tác tự đăng nhập tài khoản vừa tạo.
 
 ```text
 browse
 register buyer_a
-login buyer_a
+cinemas
+theaters cinema_id=2
 search "đẠI dƯƠNG"
 search "khong co phim nay"
 browse location="Hanoi"
@@ -175,7 +183,7 @@ Log có `RECV`, `SEND`, ID, action, trạng thái phản hồi và mã lỗi khi
 Kết quả suất #2 có A1, A2 cùng mã đặt chỗ và B1 có mã khác. Dừng server bằng Ctrl+C, khởi động lại trong cùng thư mục rồi kết nối client mới và đăng nhập lại. `seats 2` vẫn hiển thị A1, A2 và B1 đã đặt.
 
 ```bash
-(cd "$demo_dir" && "$project_root/bin/server" 43636)
+(cd "$demo_dir" && "$project_root/bin/server" 40123)
 ```
 
 ## Đối chiếu giao thức và xử lý đồng thời với slide
@@ -183,7 +191,7 @@ Kết quả suất #2 có A1, A2 cùng mã đặt chỗ và B1 có mã khác. D�
 | Nội dung | Hành vi hiện tại | Ca kiểm thử |
 | --- | --- | --- |
 | Quy tắc một ghế cho mỗi suất | Nhãn ghế lấy từ số hàng và cột của phòng. Server kiểm tra cặp suất và nhãn ghế dưới mutex. Một lượt chọn nhiều ghế chỉ được xác nhận khi cả lượt ghi thành công. | 29–33, 36 |
-| Khám phá phòng và lịch | Manager dùng `LIST_THEATERS` và các thao tác đọc danh mục. Server phân quyền dựa trên role hiện tại của tài khoản. | 10, 21, 45 |
+| Khám phá phòng và lịch | Người dùng đã đăng nhập dùng `LIST_CINEMAS` và `LIST_THEATERS`, có thể lọc phòng theo rạp. Server phân quyền dựa trên role hiện tại của tài khoản. | 10, 21, 45 |
 | Kích cỡ frame 4096 byte | Danh sách dài có `after_id` và `next_after_id`. Frame lỗi không đọc được ID thì phản hồi `id: null`. | 03–05, 20 |
 | Sơ đồ cũ sau khi quản lý đổi lịch | `GET_SEATS` trả phòng và giờ hiện tại. CLI gửi lại trong `expected_showing`. Kiểm tra và cấp ghế cùng giao dịch. | 34, 35, 42 |
 
@@ -214,10 +222,10 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 09 | Khởi tạo admin với mật khẩu ngắn, chạy lại với thông tin đúng, rồi yêu cầu khởi tạo admin thứ hai. | Lệnh đầu thoát lỗi. Các lần sau kết thúc với đúng một admin. Tài khoản ban đầu đăng nhập được. |
 | 10 | Admin đổi một tài khoản đang kết nối từ Buyer → Manager → Admin → Buyer. Gửi lệnh của từng role ngay sau mỗi lần đổi. | Server áp dụng quyền mới trên kết nối đang mở. Lệnh ngoài quyền trả `PERMISSION_DENIED`. |
 | 11 | Admin tạo tài khoản trùng tên, gửi role sai, ID sai hoặc không tồn tại và thử hạ quyền admin cuối. | Trả `USERNAME_TAKEN`, `INVALID_REQUEST`, `NOT_FOUND` hoặc `PERMISSION_DENIED`. Admin cuối vẫn tồn tại. |
-| 12 | Tạo hai tài khoản cùng mật khẩu và đọc tệp JSON. | Hai salt 16 byte và hai hash 32 byte khác nhau, lưu ở dạng hex. Tệp JSON không chứa chuỗi mật khẩu đó. |
+| 12 | Tạo hai tài khoản cùng mật khẩu, đọc tệp JSON rồi thử đăng nhập bằng mật khẩu đúng và sai. | Hai tài khoản lưu trường `password` và ID riêng. Đăng nhập bằng mật khẩu đúng thành công, mật khẩu sai trả `INVALID_CREDENTIALS`. |
 | 13 | Hai client cùng đăng ký một username. | Chỉ một thành công. Yêu cầu kia trả `USERNAME_TAKEN`. Tệp JSON có đúng một tài khoản. |
 | 14 | Hai admin đồng thời hạ quyền của nhau. | Một thay đổi thành công, một yêu cầu trả `PERMISSION_DENIED`. Còn đúng một admin. |
-| 45 | Thử toàn bộ 14 action trên Guest, Buyer, Manager và Admin. Gửi payload rỗng để tách kiểm tra quyền khỏi kiểm tra dữ liệu. | Guest gọi lệnh cần đăng nhập nhận `NOT_LOGGED_IN`. Role sai nhận `PERMISSION_DENIED`. Role hợp lệ tới được bước xử lý action. |
+| 45 | Thử toàn bộ 17 action trên Guest, Buyer, Manager và Admin. Gửi payload rỗng để tách kiểm tra quyền khỏi kiểm tra dữ liệu. | Guest gọi lệnh cần đăng nhập nhận `NOT_LOGGED_IN`. Role sai nhận `PERMISSION_DENIED`. Role hợp lệ tới được bước xử lý action. |
 
 ## Phim, tìm kiếm và bộ lọc
 
@@ -229,7 +237,8 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 18 | Duyệt với thể loại, địa điểm, ngày, giờ riêng lẻ, kết hợp cả bốn, không có bộ lọc và tổ hợp không có kết quả. Liệt kê theo ID phim. | Các bộ lọc kết hợp theo AND. Dữ liệu trả về đúng suất. |
 | 19 | Dùng thể loại hoặc địa điểm lạ, ngày giờ vô hiệu, bộ lọc sai kiểu và ID phim sai hoặc không tồn tại. | Trả `INVALID_FILTER`, `INVALID_REQUEST` hoặc `NOT_FOUND` đúng trường hợp. |
 | 20 | Tạo nhiều bản ghi gần giới hạn kích cỡ. Đọc tiếp bằng `after_id` và thử cursor sai ở các endpoint liệt kê. | Các trang không trùng, không sót, theo thứ tự ID. Trang cuối hết cursor. Cursor sai trả `INVALID_REQUEST`. |
-| 21 | Liệt kê phòng ban đầu rồi yêu cầu từ sau ID 2. | Có bốn phòng đúng địa điểm và kích thước. Cursor sau ID 2 trả phòng 3 và 4. |
+| 21 | Manager liệt kê bốn phòng và phân trang. Buyer xem rạp, lọc phòng theo ID rạp, thử ID sai và lọc qua CLI. | Các danh sách đúng địa điểm và kích thước, bộ lọc đúng rạp, ID sai trả lỗi. |
+| 48 | Admin thử tên, địa điểm và kích thước phòng không hợp lệ, ID rạp không tồn tại, rồi tạo rạp và phòng hợp lệ. | Dữ liệu sai trả lỗi. Rạp và phòng hợp lệ có ID mới, được lưu vào đúng tệp JSON và xuất hiện trong danh sách. |
 
 ## Lịch chiếu
 
@@ -265,8 +274,9 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 38 | Chạy xuyên suốt Admin → Manager → Buyer. Nhập tên có khoảng trắng, mô tả có dấu ngoặc kép, lọc địa điểm và đặt ghế bằng chữ thường. | Ba luồng thành công trên client thật. Mô tả lưu đúng. Sơ đồ đổi từ nhãn ghế trống sang `XX`. |
 | 39 | Nhập lệnh lạ, dấu ngoặc chưa đóng, ID sai, bộ lọc lặp, sai mật khẩu và lệnh sau logout. | CLI hiện thông báo sử dụng hoặc mã lỗi phù hợp và tiếp tục nhận lệnh. |
 | 40 | Khởi động client và server với số lượng tham số, IP hoặc cổng sai. | Tiến trình thoát với mã khác 0 và thông báo có thể đọc được. |
-| 41 | Dùng terminal thật cho `register` và `login` với mật khẩu nhập riêng. | Prompt hỏi mật khẩu, mật khẩu không xuất hiện trong output, thao tác thành công. |
+| 41 | Dùng terminal thật để đăng ký, đăng nhập, thử đăng ký trùng, `browse`, `clear`, `logout`, tạo Manager từ Admin rồi đăng nhập Manager. | Đăng ký mới tự đăng nhập Buyer, đăng ký trùng giữ phiên Guest. Prompt ẩn mật khẩu. Màn hình hiển thị đúng các chức năng theo vai trò Guest, Buyer, Admin và Manager. |
 | 42 | Mở sơ đồ của hai suất, đổi giờ suất đầu từ client Manager, rồi đặt suất đó trên CLI Buyer. | CLI giữ thông tin riêng cho từng sơ đồ. Đặt theo giờ cũ bị từ chối. Mở lại thấy giờ mới và đặt được. |
 | 43 | Kết nối client vào cổng localhost chưa có server lắng nghe. | CLI báo kết nối thất bại và thoát với mã khác 0. |
 | 46 | Từ thư mục sạch, chạy `server --init-admin first_admin` trong terminal, nhập mật khẩu, mở server, đăng nhập Admin và tạo Manager. | Mật khẩu không hiện trên terminal. Server tự tạo dữ liệu, Admin đăng nhập và tạo được Manager. |
 | 47 | Cho server đóng kết nối trước khi gửi xong phản hồi hoặc gửi phản hồi có ID sai, trạng thái lạ, `data` sai kiểu hay lỗi thiếu thông báo. | Client CLI báo lỗi và thoát với mã khác 0. |
+| 49 | Từ thư mục mới với danh mục rỗng, Admin tạo rạp và phòng qua CLI, Manager xếp lịch vào phòng mới, Buyer lọc theo địa điểm và đặt ghế rồi khởi động lại server. | Cả ba vai trò làm việc với rạp mới, ghế được lưu và xuất hiện là `XX` sau khi khởi động lại. |
