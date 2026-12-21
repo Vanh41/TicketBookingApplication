@@ -39,7 +39,7 @@ python3 scripts/defense_demo.py
 Các dòng kết quả cần thấy theo thứ tự:
 
 ```text
-Ran 62 tests in ...s
+Ran 64 tests in ...s
 OK
 ```
 

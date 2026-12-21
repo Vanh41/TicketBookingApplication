@@ -20,8 +20,8 @@ Chạy trước khi kiểm thử thủ công. Nếu ca tự động hỏng thì 
 
 | Mã | Thao tác | Kết quả mong đợi | Kết quả |
 | --- | --- | --- | --- |
-| AT-01 | `make test` | `Ran 60 tests`, `OK`, khoảng 30 giây. | |
-| AT-02 | Lệnh sanitizer bên dưới (tùy chọn). Binary build vào `/tmp/ticket-asan`, không ghi đè `bin/` dùng cho demo. | `Ran 60 tests`, `OK`, không có báo cáo của AddressSanitizer hay UndefinedBehaviorSanitizer. | |
+| AT-01 | `make test` | `Ran 64 tests`, `OK`, khoảng 30 giây. | |
+| AT-02 | Lệnh sanitizer bên dưới (tùy chọn). Binary build vào `/tmp/ticket-asan`, không ghi đè `bin/` dùng cho demo. | `Ran 64 tests`, `OK`, không có báo cáo của AddressSanitizer hay UndefinedBehaviorSanitizer. | |
 
 ```bash
 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp/ticket-asan \

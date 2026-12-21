@@ -97,6 +97,7 @@ showings 1
 seats 2
 book 2 A1 A2
 seats 2
+bookings
 exit
 ```
 
@@ -162,7 +163,8 @@ Mỗi phần tử `showings` nối phim với phòng và giờ. Phòng thuộc m
 ## Giao thức và lưu trữ
 
 - Mỗi yêu cầu và phản hồi là một đối tượng JSON UTF-8 kết thúc bằng LF, tối đa 4096 byte tính cả LF. Server trả trạng thái `OK` hoặc `ERROR` và phản hồi cùng `id` nếu đã đọc được ID hợp lệ. Lỗi không có ID hợp lệ và lỗi dòng quá dài trả `id: null`.
-- `SEARCH_MOVIES`, `BROWSE_MOVIES`, `GET_SHOWINGS`, `LIST_CINEMAS` và `LIST_THEATERS` hỗ trợ `after_id`. Dùng `next_after_id` trong phản hồi để lấy trang tiếp theo. Buyer, Manager và Admin có thể liệt kê rạp bằng `cinemas` và lọc phòng theo rạp bằng `theaters cinema_id=ID`.
+- `SEARCH_MOVIES`, `BROWSE_MOVIES`, `GET_SHOWINGS`, `LIST_CINEMAS`, `LIST_THEATERS` và `LIST_BOOKINGS` hỗ trợ `after_id`. Dùng `next_after_id` trong phản hồi để lấy trang tiếp theo. Buyer, Manager và Admin có thể liệt kê rạp bằng `cinemas` và lọc phòng theo rạp bằng `theaters cinema_id=ID`.
+- Buyer dùng `bookings` để xem lịch sử lượt đặt của mình. `cancel-booking BOOKING_ID` hủy toàn bộ lượt đặt, lưu trạng thái `CANCELLED` và giải phóng ghế. Sử dụng ID booking từ danh sách. Lượt đã hủy giữ thông tin suất ban đầu để đối chiếu lịch sử.
 - Client và server in mọi frame ra terminal theo dạng `[giờ] SEND|RECV fd=N | <frame>`. Dòng `SEND` được in ngay trước khi gửi, dòng `RECV` ngay khi nhận đủ đến LF, trước khi parse. Phần sau dấu `|` là nguyên bản frame trên socket, kể cả mật khẩu. Đặt `TICKET_TRACE=0` để tắt.
 - Server đóng kết nối không có request mới sau 30 phút và request gửi dở chưa có LF sau 30 giây, rồi ghi `TIMEOUT` vào log. Đặt `TICKET_IDLE_TIMEOUT` hoặc `TICKET_FRAME_TIMEOUT` (giây, 0 là tắt) trước khi chạy server để đổi, ví dụ `TICKET_IDLE_TIMEOUT=0 ./bin/server` khi demo dài.
 - `data/server.log` ghi `RECV` và `SEND`, với giá trị trường mật khẩu được che. Tài khoản, rạp, phòng, phim, suất và vé nằm trong các tệp JSON dưới `data/`. Mật khẩu được lưu nguyên văn (không băm) trong trường `password` của `users.json`.
@@ -179,7 +181,7 @@ Mỗi tệp bên dưới chứa một mảng JSON, có thể mở trực tiếp 
 | `data/cinemas.json` | Rạp và địa điểm. |
 | `data/theaters.json` | Phòng và kích thước sơ đồ ghế. |
 | `data/showings.json` | Phim, phòng và giờ của từng suất. |
-| `data/bookings.json` | Lượt đặt và danh sách ghế của từng lượt. |
+| `data/bookings.json` | Lượt đặt, danh sách ghế và trạng thái `CONFIRMED` hoặc `CANCELLED`. |
 
 ## Kiểm thử
 

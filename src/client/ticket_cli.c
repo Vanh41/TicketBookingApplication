@@ -52,6 +52,8 @@ static const Command commands[] = {
     {"showings", "GET_SHOWINGS", "showings MOVIE_ID [after_id=ID]", BUYER | MANAGER, SHOWINGS},
     {"seats", "GET_SEATS", "seats SHOWING_ID", BUYER, BOOKING},
     {"book", "BOOK_TICKETS", "book SHOWING_ID SEAT [SEAT ...]", BUYER, BOOKING},
+    {"bookings", "LIST_BOOKINGS", "bookings [after_id=ID]", BUYER, BOOKING},
+    {"cancel-booking", "CANCEL_BOOKING", "cancel-booking BOOKING_ID", BUYER, BOOKING},
     {"theaters", "LIST_THEATERS", "theaters [cinema_id=ID] [after_id=ID]", BUYER | MANAGER | ADMIN, VENUES},
     {"add-movie", "ADD_MOVIE", "add-movie \"TITLE\" \"GENRE\" MINUTES \"DESCRIPTION\"", MANAGER, MOVIES},
     {"add-showing", "ADD_SHOWING", "add-showing MOVIE_ID THEATER_ID \"YYYY-MM-DD HH:MM\" [THEATER_ID \"YYYY-MM-DD HH:MM\" ...]", MANAGER, SHOWINGS},
@@ -346,7 +348,7 @@ static int fill_data(const Command *command, char **words, int count,
         return count == 0;
     if (!strcmp(name, "theaters"))
         return put_options(data, words, count, theater_filters, sizeof(theater_filters) / sizeof(theater_filters[0]));
-    if (!strcmp(name, "cinemas"))
+    if (!strcmp(name, "cinemas") || !strcmp(name, "bookings"))
         return put_options(data, words, count, page, 1);
     if (!strcmp(name, "search")) {
         if (count < 1)
@@ -363,6 +365,8 @@ static int fill_data(const Command *command, char **words, int count,
         return count == 1 && put_id(data, "showing_id", words[0]);
     if (!strcmp(name, "book"))
         return put_seats(data, words, count);
+    if (!strcmp(name, "cancel-booking"))
+        return count == 1 && put_id(data, "booking_id", words[0]);
     if (!strcmp(name, "add-movie")) {
         if (count != 4 || !put_id(data, "duration", words[2]))
             return 0;
@@ -499,6 +503,10 @@ static int valid_list_item(struct json_object *item, const char *key)
     if (!strcmp(key, "showings"))
         return int_field(item, "movie_id") && has_text(item, "title") &&
             has_text(item, "genre") && has_text(item, "starts_at");
+    if (!strcmp(key, "bookings"))
+        return int_field(item, "showing_id") && has_text(item, "title") && has_text(item, "starts_at") &&
+            has_text(item, "created_at") && has_text(item, "status") &&
+            json_object_is_type(ticket_field(item, "seats"), json_type_array);
     return int_field(item, "rows") && int_field(item, "columns");
 }
 
@@ -529,6 +537,21 @@ static int show_list(struct json_object *data, const char *key)
                    text_field(item, "location"), text_field(item, "starts_at"));
         } else if (!strcmp(key, "cinemas")) {
             printf("#%d %s | %s\n", id, text_field(item, "name"), text_field(item, "location"));
+        } else if (!strcmp(key, "bookings")) {
+            printf("Booking #%d | %s | %s\n", id, text_field(item, "title"), text_field(item, "status"));
+            printf("  Showing #%d | %s / %s | %s | %s\n", int_field(item, "showing_id"),
+                   text_field(item, "cinema"), text_field(item, "theater"),
+                   text_field(item, "location"), text_field(item, "starts_at"));
+            struct json_object *seats = ticket_field(item, "seats");
+            fputs("  Seats:", stdout);
+            if (json_object_is_type(seats, json_type_array)) {
+                for (size_t j = 0; j < json_object_array_length(seats); j++) {
+                    const char *seat = ticket_text(json_object_array_get_idx(seats, j));
+                    if (seat)
+                        printf(" %s", seat);
+                }
+            }
+            printf(" | Booked at %s\n", text_field(item, "created_at"));
         } else {
             printf("#%d %s / %s | %s | %dx%d seats\n", id, text_field(item, "cinema"),
                    text_field(item, "theater"), text_field(item, "location"),
@@ -552,6 +575,8 @@ static int show_success(const Command *command, struct json_object *data)
         return show_list(data, "theaters");
     if (!strcmp(name, "cinemas"))
         return show_list(data, "cinemas");
+    if (!strcmp(name, "bookings"))
+        return show_list(data, "bookings");
     if (!strcmp(name, "seats"))
         return show_seat_map(data);
 
@@ -608,6 +633,10 @@ static int show_success(const Command *command, struct json_object *data)
         if (!int_field(data, "booking_id"))
             return 0;
         printf("Booking #%d confirmed.\n", int_field(data, "booking_id"));
+    } else if (!strcmp(name, "cancel-booking")) {
+        if (!int_field(data, "booking_id"))
+            return 0;
+        printf("Booking #%d cancelled.\n", int_field(data, "booking_id"));
     }
     return 1;
 }

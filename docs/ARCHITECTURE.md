@@ -62,7 +62,7 @@ erDiagram
 | `movies.json` | Tên, thể loại, mô tả và thời lượng phim. |
 | `cinemas.json`, `theaters.json` | Một rạp có địa điểm và nhiều phòng. Mỗi phòng lưu số hàng và cột. Bản cài mới có danh sách rạp và phòng rỗng. Admin tạo rạp và phòng qua `ticket_add_cinema()` và `ticket_add_theater()`. |
 | `showings.json` | Mỗi suất nối phim với phòng và giờ bắt đầu. `check_slot()` chặn các suất chồng giờ trong cùng phòng. |
-| `bookings.json` | Mỗi lượt chứa `user_id`, `showing_id`, `created_at` và mảng `seats`. Server kiểm tra mỗi ghế theo suất. |
+| `bookings.json` | Mỗi lượt chứa `user_id`, `showing_id`, `created_at`, mảng `seats` và trạng thái. Lượt hủy giữ ID, lưu phòng và giờ chiếu tại thời điểm hủy, đồng thời giải phóng ghế. |
 
 Server giữ một mutex trong nội bộ tiến trình và dùng `flock()` trên `data/.tickets.lock` để đồng bộ với tiến trình khởi tạo hoặc chuyển dữ liệu. Mỗi yêu cầu ghi chỉ cập nhật tệp chứa nhóm bản ghi vừa thay đổi. [Đọc và ghi tệp](../src/server/ticket_store.c)
 
@@ -70,6 +70,6 @@ Server giữ một mutex trong nội bộ tiến trình và dùng `flock()` trê
 
 - **Đăng ký và phân quyền.** Từ `REGISTER`, `CREATE_USER` và `SET_ROLE` trong `actions[]`, đọc `insert_user()` và `ticket_set_role()`. Server chỉ hạ quyền Admin khi còn một Admin khác. [Nghiệp vụ tài khoản](../src/server/ticket_auth.c)
 - **Tìm phim và duyệt suất.** `ticket_search()` tìm chuỗi con trong tên phim. `ticket_browse()` ghép phim, suất, phòng và rạp theo ID rồi kết hợp các bộ lọc. Cả hai phân trang theo ID. [Danh mục và phân trang](../src/server/ticket_catalog.c)
-- **Xếp lịch.** Đọc `ticket_add_showing()`, `ticket_update_showing()` và `check_slot()`. Server giữ mutex trong cả bước kiểm tra và ghi. Suất nối đúng giờ kết thúc của suất trước được chấp nhận. Suất đã có booking bị khóa sửa giờ và phòng. [Xếp lịch](../src/server/ticket_catalog.c)
+- **Xếp lịch.** Đọc `ticket_add_showing()`, `ticket_update_showing()` và `check_slot()`. Server giữ mutex trong cả bước kiểm tra và ghi. Suất nối đúng giờ kết thúc của suất trước được chấp nhận. Suất còn booking đã xác nhận bị khóa sửa giờ và phòng. [Xếp lịch](../src/server/ticket_catalog.c)
 
 Các quy tắc giữ dữ liệu nhất quán, tình huống còn mở và cách đối chiếu bằng log và tệp JSON nằm trong [tài liệu xử lý đồng thời và kiểm thử](RELIABILITY.md).

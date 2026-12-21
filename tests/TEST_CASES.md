@@ -25,7 +25,7 @@ Chạy từ thư mục dự án với Python 3, trình biên dịch C và các t
 make test
 ```
 
-Bộ test chạy **62 ca** qua TCP IPv4 trên localhost. Mỗi ca có thư mục dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 62 tests` và `OK`. Bộ test tắt phần in frame (`TICKET_TRACE=0`) để kiểm tra đầu ra bình thường; ca 58 bật lại và kiểm tra phần in này.
+Bộ test chạy **64 ca** qua TCP IPv4 trên localhost. Mỗi ca có thư mục dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 64 tests` và `OK`. Bộ test tắt phần in frame (`TICKET_TRACE=0`) để kiểm tra đầu ra bình thường; ca 58 bật lại và kiểm tra phần in này.
 
 Có thể chạy riêng một ca bằng tên in ra khi chạy bộ test.
 
@@ -35,17 +35,17 @@ python3 tests/ticket_booking_test.py BookingTests.test_33_concurrent_overlapping
 
 ## Kế hoạch kiểm thử
 
-Phạm vi gồm 17 action hiện có, các thao tác CLI tương ứng, lưu trữ bằng tệp JSON và vòng đời kết nối. Giữ ghế có thời hạn, thanh toán, hủy vé, TLS và đo tải trên mạng thật nằm ngoài đợt này. Ca 50 ghi nhận hành vi hiện tại khi client đóng kết nối sau khi gửi đủ request mà chưa đọc response.
+Phạm vi gồm 19 action hiện có, các thao tác CLI tương ứng, lưu trữ bằng tệp JSON và vòng đời kết nối. Giữ ghế có thời hạn, thanh toán, TLS và đo tải trên mạng thật nằm ngoài đợt này. Ca 50 ghi nhận hành vi hiện tại khi client đóng kết nối sau khi gửi đủ request mà chưa đọc response.
 
 | Bước | Việc thực hiện | Tiêu chí đạt |
 | --- | --- | --- |
 | 1. Build sạch | Build client và server với `-Wall -Wextra -Werror` trong thư mục binary riêng. Dùng môi trường UTF-8, cơ sở dữ liệu và cổng riêng cho từng ca. | Build thành công và kết quả độc lập với binary cũ và dữ liệu demo. |
 | 2. Mạng và log | Ca 01–06, 48, 58–60. Kiểm tra phân mảnh TCP, nhiều frame liên tiếp, UTF-8 đúng và sai, ID, giới hạn byte, log hai chiều, hết file descriptor và thời hạn đọc. | Phản hồi đúng ID hoặc `null` theo tình huống. Server tiếp tục nhận frame hợp lệ sau lỗi và tiếp tục nhận kết nối sau khi `accept()` lỗi. Log che mật khẩu. |
-| 3. Tài khoản và quyền | Ca 07–14, 45. Thử 17 action với Guest, Buyer, Manager và Admin. Kiểm tra biên dữ liệu, chuyển trạng thái phiên và tác vụ tài khoản đồng thời. | Mọi vai trò nhận đúng quyền, trạng thái phiên, mã lỗi và kết quả lưu trữ. |
+| 3. Tài khoản và quyền | Ca 07–14, 45. Thử 19 action với Guest, Buyer, Manager và Admin. Kiểm tra biên dữ liệu, chuyển trạng thái phiên và tác vụ tài khoản đồng thời. | Mọi vai trò nhận đúng quyền, trạng thái phiên, mã lỗi và kết quả lưu trữ. |
 | 4. Danh mục và lịch | Ca 15–28. Kiểm tra thêm phim, lọc tiếng Việt, phân trang, lịch chồng qua nửa đêm, tạo nhiều suất và sửa suất. | Kết quả phân trang đầy đủ, đúng thứ tự. Lịch hợp lệ được lưu, batch lỗi không để lại suất tạo dở. |
 | 5. Ghế, đồng thời và lưu trữ | Ca 29–37, 44, 49–52, 55, 57. Kiểm tra hết ghế, tranh ghế, kết nối đóng, khởi động lại, lỗi ghi, tiến trình khác giữ khóa dữ liệu và giới hạn ID. | Phản hồi khớp dữ liệu trong các tệp JSON. Mỗi ghế có tối đa một lượt đặt trong suất. Lượt thất bại không để lại bản ghi dở. |
 | 6. CLI và demo | Ca 38–43, 46–47, 53–54, 56. Dùng binary thật cho ba vai trò và peer thử cục bộ để kiểm tra payload phản hồi. Đổi tài khoản trên cùng socket. | CLI chỉ hiển thị thành công khi payload phù hợp với action. Tài khoản mới sử dụng sơ đồ ghế của phiên hiện tại. |
-| 7. Kiểm tra bổ sung | Chạy cả suite với AddressSanitizer và UndefinedBehaviorSanitizer trên Linux. Lặp 5 vòng các ca đồng thời 13, 14, 28, 33, 35 và 51. | Hai bản build đạt 62/62. Sáu ca đồng thời đạt ở mỗi vòng kiểm tra lặp. |
+| 7. Kiểm tra bổ sung | Chạy cả suite với AddressSanitizer và UndefinedBehaviorSanitizer trên Linux. Lặp 5 vòng các ca đồng thời 13, 14, 28, 33, 35 và 51. | Hai bản build đạt 64/64. Sáu ca đồng thời đạt ở mỗi vòng kiểm tra lặp. |
 
 Khi có lỗi, chạy riêng ca thất bại với dữ liệu sạch, đối chiếu response, log và các tệp JSON trong `data/`. Chạy lại toàn bộ suite sau khi sửa.
 
@@ -149,7 +149,7 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 12 | Tạo hai tài khoản cùng mật khẩu, đọc tệp JSON rồi thử đăng nhập bằng mật khẩu đúng và sai. | Hai tài khoản lưu trường `password` và ID riêng. Đăng nhập bằng mật khẩu đúng thành công, mật khẩu sai trả `INVALID_CREDENTIALS`. |
 | 13 | Hai client cùng đăng ký một username. | Chỉ một thành công. Yêu cầu kia trả `USERNAME_TAKEN`. Tệp JSON có đúng một tài khoản. |
 | 14 | Hai admin đồng thời hạ quyền của nhau. | Một thay đổi thành công, một yêu cầu trả `PERMISSION_DENIED`. Còn đúng một admin. |
-| 45 | Thử toàn bộ 17 action trên Guest, Buyer, Manager và Admin. Gửi payload rỗng để tách kiểm tra quyền khỏi kiểm tra dữ liệu. | Guest gọi lệnh cần đăng nhập nhận `NOT_LOGGED_IN`. Role sai nhận `PERMISSION_DENIED`. Role hợp lệ tới được bước xử lý action. |
+| 45 | Thử toàn bộ 19 action trên Guest, Buyer, Manager và Admin. Gửi payload rỗng để tách kiểm tra quyền khỏi kiểm tra dữ liệu. | Guest gọi lệnh cần đăng nhập nhận `NOT_LOGGED_IN`. Role sai nhận `PERMISSION_DENIED`. Role hợp lệ tới được bước xử lý action. |
 
 ## Phim, tìm kiếm và bộ lọc
 
@@ -196,6 +196,8 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 52 | Tạo phòng đạt giới hạn schema 26×20 trong cơ sở dữ liệu thử. Kiểm tra nhãn ghế bằng CLI. Đặt hết ghế theo từng lượt 10 ghế rồi lấy sơ đồ qua TCP. | CLI in đủ nhãn từ A1 đến Z20. `GET_SEATS` trả đủ 520 ghế trong một frame hợp lệ. Có 52 booking và đặt lại ghế cuối nhận `SEAT_UNAVAILABLE`. |
 | 55 | Một tiến trình khác giữ `data/.tickets.lock` khi Buyer đặt hai ghế, rồi nhả khóa sau 0,5 giây. | Lượt đặt chờ trong lúc khóa bị giữ và chưa ghi gì vào `bookings.json`. Sau khi khóa được nhả, lượt đặt thành công và ghi đúng booking cùng hai ghế. |
 | 57 | Đặt ID hiện có gần 2.147.483.647 trong DB thử, rồi tạo thêm tài khoản, phim, suất và booking. Để slot thứ hai của một batch vượt biên. | ID đúng biên dùng được với login, tìm phim, tạo suất và đặt vé. Yêu cầu vượt biên trả `INTERNAL_ERROR` và giữ nguyên dữ liệu, kể cả slot đầu của batch thất bại. |
+| 63 | Hai Buyer đặt vé, xem lịch sử riêng, thử hủy lượt của người khác, hủy lượt của mình qua CLI, đặt lại ghế và sửa lịch sau khi hủy hết. | Chỉ chủ lượt đặt có thể hủy; ghế được giải phóng, lịch sử và ID giữ nguyên sau khi hủy và khởi động lại. |
+| 64 | Đọc booking cũ chưa có `status`, đồng thời hủy và đặt lại cùng ghế từ hai kết nối. | Lượt cũ được coi là đã xác nhận; mutex bảo đảm hủy và đặt lại nhất quán, mã đặt mới khác mã cũ. |
 
 ## Client dòng lệnh
 

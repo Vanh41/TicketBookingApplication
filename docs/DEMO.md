@@ -390,7 +390,7 @@ Kết quả mong đợi: `Ran 4 tests` và `OK`, mất khoảng 10 giây.
 - Ca 59 giới hạn số file descriptor của server để `accept()` lỗi `EMFILE`, rồi kiểm tra server vẫn nhận kết nối sau đó.
 - Ca 60 kiểm tra thời hạn đọc của phiên rảnh và frame gửi dở.
 
-Chạy toàn bộ 62 ca bằng `make test`, mất khoảng 10 giây.
+Chạy toàn bộ 64 ca bằng `make test`, mất khoảng 10 giây.
 
 ## Demo trên hai máy (chưa kiểm tra)
 

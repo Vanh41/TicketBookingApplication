@@ -608,6 +608,8 @@ class AuthTests(TicketTest):
             "GET_SHOWINGS": ({"BUYER", "MANAGER"}, "INVALID_REQUEST"),
             "GET_SEATS": ({"BUYER"}, "INVALID_REQUEST"),
             "BOOK_TICKETS": ({"BUYER"}, "INVALID_REQUEST"),
+            "LIST_BOOKINGS": ({"BUYER"}, "OK"),
+            "CANCEL_BOOKING": ({"BUYER"}, "INVALID_REQUEST"),
             "LIST_THEATERS": ({"BUYER", "MANAGER", "ADMIN"}, "OK"),
             "ADD_MOVIE": ({"MANAGER"}, "INVALID_REQUEST"),
             "ADD_SHOWING": ({"MANAGER"}, "INVALID_REQUEST"),
@@ -881,6 +883,73 @@ class ScheduleTests(TicketTest):
 
 
 class BookingTests(TicketTest):
+    def test_63_booking_history_and_cancellation(self):
+        manager = self.manager()
+        showing = self.showing(manager, theater=1)
+        owner, _, owner_name = self.user()
+        other, _, _ = self.user()
+        self.assertEqual(self.ok(owner.call("LIST_BOOKINGS"))["bookings"], [])
+        booking_id = self.ok(owner.call("BOOK_TICKETS", showing_id=showing, seats=["A1", "A2"]))["booking_id"]
+        other_id = self.ok(other.call("BOOK_TICKETS", showing_id=showing, seats=["B1"]))["booking_id"]
+        history = self.ok(owner.call("LIST_BOOKINGS"))["bookings"]
+        self.assertEqual([(row["id"], row["seats"], row["status"]) for row in history],
+                         [(booking_id, ["A1", "A2"], "CONFIRMED")])
+        self.assertEqual(self.ok(owner.call("LIST_BOOKINGS", after_id=booking_id))["bookings"], [])
+        self.error(owner.call("LIST_BOOKINGS", after_id=0), "INVALID_REQUEST")
+        self.error(other.call("CANCEL_BOOKING", booking_id=booking_id), "NOT_FOUND")
+        self.error(owner.call("CANCEL_BOOKING", booking_id=999), "NOT_FOUND")
+        self.error(owner.call("CANCEL_BOOKING", booking_id=0), "INVALID_REQUEST")
+
+        result = self.cli(f"login {owner_name} {SECRET}", "bookings", f"cancel-booking {booking_id}", "bookings", "exit")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for output in ("CONFIRMED", f"Booking #{booking_id} cancelled.", "CANCELLED", "Seats: A1 A2"):
+            self.assertIn(output, result.stdout)
+        self.assertEqual(self.ok(other.call("GET_SEATS", showing_id=showing))["booked"], ["B1"])
+        new_id = self.ok(other.call("BOOK_TICKETS", showing_id=showing, seats=["A1"]))["booking_id"]
+        self.assertGreater(new_id, other_id)
+        self.ok(owner.call("CANCEL_BOOKING", booking_id=booking_id))
+        self.assertEqual(self.ok(other.call("GET_SEATS", showing_id=showing))["booked"], ["A1", "B1"])
+        self.error(manager.call("UPDATE_SHOWING", showing_id=showing, theater_id=2), "SHOWING_HAS_BOOKINGS")
+        self.ok(other.call("CANCEL_BOOKING", booking_id=other_id))
+        self.ok(other.call("CANCEL_BOOKING", booking_id=new_id))
+        self.ok(manager.call("UPDATE_SHOWING", showing_id=showing, theater_id=2, starts_at=DATE + " 20:00"))
+        self.stop_server()
+        self.start_server()
+        owner = self.connect()
+        self.ok(owner.call("LOGIN", username=owner_name, password=SECRET))
+        history = self.ok(owner.call("LIST_BOOKINGS"))["bookings"]
+        self.assertEqual([(row["id"], row["status"], row["theater"], row["starts_at"]) for row in history],
+                         [(booking_id, "CANCELLED", "Room 1", DATE + " 18:00")])
+        self.assertEqual(self.ok(owner.call("GET_SEATS", showing_id=showing))["booked"], [])
+
+    def test_64_legacy_booking_concurrent_cancel_and_rebook(self):
+        manager = self.manager()
+        showing = self.showing(manager)
+        owner, _, owner_name = self.user()
+        other, _, other_name = self.user()
+        booking_id = self.ok(owner.call("BOOK_TICKETS", showing_id=showing, seats=["A1"]))["booking_id"]
+        self.stop_server()
+        rows = self.stored("bookings")
+        rows[0].pop("status")
+        self.store_file("bookings").write_text(json.dumps(rows))
+        self.start_server()
+        owner, other = self.connect(), self.connect()
+        self.ok(owner.call("LOGIN", username=owner_name, password=SECRET))
+        self.ok(other.call("LOGIN", username=other_name, password=SECRET))
+        self.assertEqual(self.ok(owner.call("LIST_BOOKINGS"))["bookings"][0]["status"], "CONFIRMED")
+        canceled, booked = self.race(
+            lambda: owner.call("CANCEL_BOOKING", booking_id=booking_id),
+            lambda: other.call("BOOK_TICKETS", showing_id=showing, seats=["A1"]),
+        )
+        self.ok(canceled)
+        if booked["status"] == "ERROR":
+            self.error(booked, "SEAT_UNAVAILABLE")
+            booked = other.call("BOOK_TICKETS", showing_id=showing, seats=["A1"])
+        new_id = self.ok(booked)["booking_id"]
+        self.assertGreater(new_id, booking_id)
+        self.assertEqual(self.stored_row("bookings", booking_id)["status"], "CANCELLED")
+        self.assertEqual(self.ok(other.call("GET_SEATS", showing_id=showing))["booked"], ["A1"])
+
     def test_29_empty_and_updated_seat_maps_at_different_theaters(self):
         manager = self.manager()
         movie = self.movie(manager)
