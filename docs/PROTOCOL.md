@@ -1,6 +1,6 @@
 # Giao thức TCP và lệnh CLI
 
-Client dòng lệnh và server giao tiếp bằng JSON Lines UTF-8 trên TCP IPv4. Server mặc định dùng cổng `123`. Bảng bên dưới ánh xạ cả 17 action sang lệnh CLI, quyền và dữ liệu trả về. [Bảng lệnh CLI](../src/client/ticket_cli.c#L21) · [Bảng điều phối server](../src/server/request_handler.c#L22)
+Client dòng lệnh và server giao tiếp bằng JSON Lines UTF-8 trên TCP IPv4. Server mặc định dùng cổng `123`. Bảng bên dưới ánh xạ cả 19 action sang lệnh CLI, quyền và dữ liệu trả về. [Bảng lệnh CLI](../src/client/ticket_cli.c#L21) · [Bảng điều phối server](../src/server/request_handler.c#L22)
 
 ## Định dạng thông điệp
 
@@ -42,6 +42,8 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 | `GET_SHOWINGS` · `showings MOVIE_ID [after_id=ID]` | Buyer, Manager | `movie_id`, [`after_id`] | `showings`, [`next_after_id`] |
 | `GET_SEATS` · `seats SHOWING_ID` | Buyer | `showing_id` | `layout`, `booked`, `showing` |
 | `BOOK_TICKETS` · `book SHOWING_ID SEAT [SEAT ...]` | Buyer | `showing_id`, `seats`, [`expected_showing`] | `booking_id` |
+| `LIST_BOOKINGS` · `bookings [after_id=ID]` | Buyer | [`after_id`] | `bookings`, [`next_after_id`] |
+| `CANCEL_BOOKING` · `cancel-booking BOOKING_ID` | Buyer | `booking_id` | `booking_id` |
 | `LIST_THEATERS` · `theaters [cinema_id=ID] [after_id=ID]` | Buyer, Manager, Admin | [`cinema_id`], [`after_id`] | `theaters`, [`next_after_id`] |
 | `ADD_MOVIE` · `add-movie "TITLE" "GENRE" MINUTES "DESCRIPTION"` | Manager | `title`, `genre`, `duration`, `description` | `movie_id` |
 | `ADD_SHOWING` · `add-showing MOVIE_ID THEATER_ID "YYYY-MM-DD HH:MM" [...]` | Manager | `movie_id`, `slots` gồm 1–10 object có `theater_id`, `starts_at` | `showing_ids` theo thứ tự đầu vào |
@@ -69,6 +71,9 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 | `showings` | `id`, `movie_id`, `title`, `genre`, `cinema`, `theater`, `location`, `starts_at` |
 | `theaters` | `id`, `cinema`, `location`, `theater`, `rows`, `columns` |
 | `cinemas` | `id`, `name`, `location` |
+| `bookings` | `id`, `showing_id`, `title`, `cinema`, `theater`, `location`, `starts_at`, `created_at`, `seats`, `status` |
+
+`LIST_BOOKINGS` chỉ trả lượt đặt thuộc tài khoản đang đăng nhập, gồm cả lượt đã hủy. `CANCEL_BOOKING` nhận ID lượt đặt của tài khoản đó, giải phóng toàn bộ ghế và giữ lịch sử với `status: "CANCELLED"`. Gửi lại lệnh hủy cùng ID trả thành công. Lượt cũ chưa có trường `status` được coi là `CONFIRMED`.
 
 Ở trang đầu, bỏ `after_id`. Khi có `next_after_id`, giữ nguyên action và bộ lọc, rồi gửi giá trị đó làm `after_id` ở trang tiếp theo. Mỗi trang sắp xếp tăng theo ID, chứa tối đa 30 dòng và có thể ngắn hơn do giới hạn kích thước. Trang cuối bỏ trường `next_after_id`. CLI in cursor để người dùng tự lấy trang sau. [Phân trang server](../src/server/ticket_catalog.c#L29) · [Hiển thị danh sách](../src/client/ticket_cli.c#L295)
 
@@ -84,9 +89,9 @@ Khi server trả một phản hồi `ERROR` đúng cấu trúc, `exchange()` in 
 | `INVALID_CREDENTIALS` | Tên đăng nhập hoặc mật khẩu không khớp. |
 | `USERNAME_TAKEN` | Username đã tồn tại. |
 | `INVALID_FILTER` | Bộ lọc duyệt suất sai hoặc thể loại hay địa điểm chưa có trong danh mục. |
-| `NOT_FOUND` | ID hợp lệ về định dạng nhưng bản ghi phim, phòng, suất hoặc người dùng được yêu cầu không tồn tại. |
+| `NOT_FOUND` | ID hợp lệ về định dạng nhưng bản ghi được yêu cầu không tồn tại, hoặc lượt đặt không thuộc Buyer đang đăng nhập. |
 | `SHOWING_CONFLICT` | Suất tạo hoặc sửa chồng thời gian với suất khác trong cùng phòng. |
-| `SHOWING_HAS_BOOKINGS` | Yêu cầu sửa lịch của suất đã có lượt đặt. |
+| `SHOWING_HAS_BOOKINGS` | Yêu cầu sửa lịch của suất còn lượt đặt đã xác nhận. |
 | `SHOWING_CHANGED` | Phòng hoặc giờ hiện tại khác `expected_showing`. Mở lại sơ đồ trước khi xác nhận lựa chọn mới. |
 | `SEAT_UNAVAILABLE` | Một ghế đã có người đặt. Toàn bộ lượt hiện tại được rollback. |
 | `INTERNAL_ERROR` | Lỗi phía server, chẳng hạn không đọc hoặc ghi được tệp dữ liệu JSON. |

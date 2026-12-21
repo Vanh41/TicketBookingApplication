@@ -69,6 +69,9 @@ TicketResult ticket_update_showing(TicketSession *, struct json_object *);
 
 TicketResult ticket_get_seats(TicketSession *, struct json_object *);
 TicketResult ticket_book(TicketSession *, struct json_object *);
+TicketResult ticket_bookings(TicketSession *, struct json_object *);
+TicketResult ticket_cancel_booking(TicketSession *, struct json_object *);
+bool ticket_booking_cancelled(struct json_object *booking);
 
 void log_activity(const char *message);
 

@@ -52,6 +52,8 @@ static const Command commands[] = {
     {"showings", "GET_SHOWINGS", "showings MOVIE_ID [after_id=ID]", BUYER | MANAGER, SHOWINGS},
     {"seats", "GET_SEATS", "seats SHOWING_ID", BUYER, BOOKING},
     {"book", "BOOK_TICKETS", "book SHOWING_ID SEAT [SEAT ...]", BUYER, BOOKING},
+    {"bookings", "LIST_BOOKINGS", "bookings [after_id=ID]", BUYER, BOOKING},
+    {"cancel-booking", "CANCEL_BOOKING", "cancel-booking BOOKING_ID", BUYER, BOOKING},
     {"theaters", "LIST_THEATERS", "theaters [cinema_id=ID] [after_id=ID]", BUYER | MANAGER | ADMIN, VENUES},
     {"add-movie", "ADD_MOVIE", "add-movie \"TITLE\" \"GENRE\" MINUTES \"DESCRIPTION\"", MANAGER, MOVIES},
     {"add-showing", "ADD_SHOWING", "add-showing MOVIE_ID THEATER_ID \"YYYY-MM-DD HH:MM\" [THEATER_ID \"YYYY-MM-DD HH:MM\" ...]", MANAGER, SHOWINGS},
@@ -346,7 +348,7 @@ static int fill_data(const Command *command, char **words, int count,
         return count == 0;
     if (!strcmp(name, "theaters"))
         return put_options(data, words, count, theater_filters, sizeof(theater_filters) / sizeof(theater_filters[0]));
-    if (!strcmp(name, "cinemas"))
+    if (!strcmp(name, "cinemas") || !strcmp(name, "bookings"))
         return put_options(data, words, count, page, 1);
     if (!strcmp(name, "search")) {
         if (count < 1)
@@ -363,6 +365,8 @@ static int fill_data(const Command *command, char **words, int count,
         return count == 1 && put_id(data, "showing_id", words[0]);
     if (!strcmp(name, "book"))
         return put_seats(data, words, count);
+    if (!strcmp(name, "cancel-booking"))
+        return count == 1 && put_id(data, "booking_id", words[0]);
     if (!strcmp(name, "add-movie")) {
         if (count != 4 || !put_id(data, "duration", words[2]))
             return 0;
@@ -476,6 +480,21 @@ static void show_list(struct json_object *data, struct json_object *items, const
                    text_field(item, "location"), text_field(item, "starts_at"));
         } else if (!strcmp(key, "cinemas")) {
             printf("#%d %s | %s\n", id, text_field(item, "name"), text_field(item, "location"));
+        } else if (!strcmp(key, "bookings")) {
+            printf("Booking #%d | %s | %s\n", id, text_field(item, "title"), text_field(item, "status"));
+            printf("  Showing #%d | %s / %s | %s | %s\n", int_field(item, "showing_id"),
+                   text_field(item, "cinema"), text_field(item, "theater"),
+                   text_field(item, "location"), text_field(item, "starts_at"));
+            struct json_object *seats = ticket_field(item, "seats");
+            fputs("  Seats:", stdout);
+            if (json_object_is_type(seats, json_type_array)) {
+                for (size_t j = 0; j < json_object_array_length(seats); j++) {
+                    const char *seat = ticket_text(json_object_array_get_idx(seats, j));
+                    if (seat)
+                        printf(" %s", seat);
+                }
+            }
+            printf(" | Booked at %s\n", text_field(item, "created_at"));
         } else {
             printf("#%d %s / %s | %s | %dx%d seats\n", id, text_field(item, "cinema"),
                    text_field(item, "theater"), text_field(item, "location"),
@@ -490,7 +509,7 @@ static void show_list(struct json_object *data, struct json_object *items, const
 static void show_success(const Command *command, struct json_object *data)
 {
     const char *name = command->command;
-    const char *const lists[] = {"movies", "showings", "theaters", "cinemas"};
+    const char *const lists[] = {"movies", "showings", "theaters", "cinemas", "bookings"};
     for (size_t i = 0; i < sizeof(lists) / sizeof(lists[0]); i++) {
         struct json_object *items = ticket_field(data, lists[i]);
         if (json_object_is_type(items, json_type_array)) {
@@ -530,6 +549,8 @@ static void show_success(const Command *command, struct json_object *data)
         show_seat_map(data);
     } else if (!strcmp(name, "book")) {
         printf("Booking #%d confirmed.\n", int_field(data, "booking_id"));
+    } else if (!strcmp(name, "cancel-booking")) {
+        printf("Booking #%d cancelled.\n", int_field(data, "booking_id"));
     }
 }
 

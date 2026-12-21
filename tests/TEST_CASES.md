@@ -25,7 +25,7 @@ Chạy từ thư mục dự án với Python 3, trình biên dịch C và các t
 make test
 ```
 
-Bộ test chạy **49 ca** qua TCP IPv4 trên localhost. Mỗi ca có cơ sở dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 49 tests` và `OK`.
+Bộ test chạy **51 ca** qua TCP IPv4 trên localhost. Mỗi ca có cơ sở dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 51 tests` và `OK`.
 
 Có thể chạy riêng một ca bằng tên in ra khi chạy bộ test.
 
@@ -225,7 +225,7 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 12 | Tạo hai tài khoản cùng mật khẩu, đọc tệp JSON rồi thử đăng nhập bằng mật khẩu đúng và sai. | Hai tài khoản lưu trường `password` và ID riêng. Đăng nhập bằng mật khẩu đúng thành công, mật khẩu sai trả `INVALID_CREDENTIALS`. |
 | 13 | Hai client cùng đăng ký một username. | Chỉ một thành công. Yêu cầu kia trả `USERNAME_TAKEN`. Tệp JSON có đúng một tài khoản. |
 | 14 | Hai admin đồng thời hạ quyền của nhau. | Một thay đổi thành công, một yêu cầu trả `PERMISSION_DENIED`. Còn đúng một admin. |
-| 45 | Thử toàn bộ 17 action trên Guest, Buyer, Manager và Admin. Gửi payload rỗng để tách kiểm tra quyền khỏi kiểm tra dữ liệu. | Guest gọi lệnh cần đăng nhập nhận `NOT_LOGGED_IN`. Role sai nhận `PERMISSION_DENIED`. Role hợp lệ tới được bước xử lý action. |
+| 45 | Thử toàn bộ 19 action trên Guest, Buyer, Manager và Admin. Gửi payload rỗng để tách kiểm tra quyền khỏi kiểm tra dữ liệu. | Guest gọi lệnh cần đăng nhập nhận `NOT_LOGGED_IN`. Role sai nhận `PERMISSION_DENIED`. Role hợp lệ tới được bước xử lý action. |
 
 ## Phim, tìm kiếm và bộ lọc
 
@@ -266,6 +266,8 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 36 | Tắt quyền tạo tệp trong thư mục dữ liệu, thử đặt vé rồi khôi phục quyền và gửi lại. | Trả `INTERNAL_ERROR` và giữ nguyên tệp đặt vé. Lần thử lại thành công. |
 | 37 | Thêm dữ liệu, đăng ký, đặt ghế rồi khởi động lại server và đăng nhập lại. | Phiên cũ hết hiệu lực, tài khoản, phim, suất, mã và ghế đã đặt vẫn còn. |
 | 44 | Đặt đủ 32 ghế của một suất ở phòng 4×8, thử đặt thêm A1 và mở lại bằng CLI. | GET_SEATS trả đủ 32 ghế đã đặt. BOOK_TICKETS trả `SEAT_UNAVAILABLE`. CLI hiển thị toàn `XX` và báo hết ghế. |
+| 50 | Hai Buyer đặt vé, xem lịch sử riêng, thử hủy lượt của người khác, hủy lượt của mình qua CLI, đặt lại ghế và sửa lịch sau khi hủy hết. | Chỉ chủ lượt đặt có thể hủy; ghế được giải phóng, lịch sử và ID giữ nguyên sau khi hủy và khởi động lại. |
+| 51 | Đọc booking cũ chưa có `status`, đồng thời hủy và đặt lại cùng ghế từ hai kết nối. | Lượt cũ được coi là đã xác nhận; mutex bảo đảm hủy và đặt lại nhất quán, mã đặt mới khác mã cũ. |
 
 ## Client dòng lệnh
 

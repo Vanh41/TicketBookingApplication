@@ -93,6 +93,7 @@ showings 1
 seats 2
 book 2 A1 A2
 seats 2
+bookings
 exit
 ```
 
@@ -158,7 +159,8 @@ Mỗi phần tử `showings` nối phim với phòng và giờ. Phòng thuộc m
 ## Giao thức và lưu trữ
 
 - Mỗi yêu cầu và phản hồi là một đối tượng JSON UTF-8 kết thúc bằng LF, tối đa 4096 byte tính cả LF. Server trả trạng thái `OK` hoặc `ERROR` và phản hồi cùng `id` nếu đã đọc được ID hợp lệ. Lỗi không có ID hợp lệ và lỗi dòng quá dài trả `id: null`.
-- `SEARCH_MOVIES`, `BROWSE_MOVIES`, `GET_SHOWINGS`, `LIST_CINEMAS` và `LIST_THEATERS` hỗ trợ `after_id`. Dùng `next_after_id` trong phản hồi để lấy trang tiếp theo. Buyer, Manager và Admin có thể liệt kê rạp bằng `cinemas` và lọc phòng theo rạp bằng `theaters cinema_id=ID`.
+- `SEARCH_MOVIES`, `BROWSE_MOVIES`, `GET_SHOWINGS`, `LIST_CINEMAS`, `LIST_THEATERS` và `LIST_BOOKINGS` hỗ trợ `after_id`. Dùng `next_after_id` trong phản hồi để lấy trang tiếp theo. Buyer, Manager và Admin có thể liệt kê rạp bằng `cinemas` và lọc phòng theo rạp bằng `theaters cinema_id=ID`.
+- Buyer dùng `bookings` để xem lịch sử lượt đặt của mình. `cancel-booking BOOKING_ID` hủy toàn bộ lượt đặt, lưu trạng thái `CANCELLED` và giải phóng ghế. Sử dụng ID booking từ danh sách. Lượt đã hủy giữ thông tin suất ban đầu để đối chiếu lịch sử.
 - `data/server.log` ghi `RECV` và `SEND`, với giá trị trường mật khẩu được che. Mật khẩu demo được lưu trực tiếp trong `users.json`.
 - `GET_SEATS` trả thêm thông tin `showing` gồm phòng và giờ chiếu. CLI gửi lại thông tin đó qua `expected_showing` trong `BOOK_TICKETS`. Server trả `SHOWING_CHANGED` nếu phòng hoặc giờ đã đổi. Trường này là tùy chọn đối với client gửi request trực tiếp.
 - Mutex giữ cả bước đọc, kiểm tra và ghi. Hai lượt đặt cùng ghế được xử lý lần lượt. Server ghi ra tệp tạm rồi dùng `rename()` để thay tệp chính sau khi ghi thành công.
@@ -173,7 +175,7 @@ Mỗi tệp bên dưới chứa một mảng JSON, có thể mở trực tiếp 
 | `data/cinemas.json` | Rạp và địa điểm. |
 | `data/theaters.json` | Phòng và kích thước sơ đồ ghế. |
 | `data/showings.json` | Phim, phòng và giờ của từng suất. |
-| `data/bookings.json` | Lượt đặt và danh sách ghế của từng lượt. |
+| `data/bookings.json` | Lượt đặt, danh sách ghế và trạng thái `CONFIRMED` hoặc `CANCELLED`. |
 
 ## Kiểm thử
 

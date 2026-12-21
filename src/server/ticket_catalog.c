@@ -237,6 +237,49 @@ TicketResult ticket_theaters(TicketSession *session, struct json_object *data)
     return page_result(page, "theaters");
 }
 
+TicketResult ticket_bookings(TicketSession *session, struct json_object *data)
+{
+    int after = page_cursor(data);
+    if (after < 0)
+        return ticket_invalid("Expected a positive after_id.");
+
+    TicketStore *store = session->store;
+    Page page = {.items = json_object_new_array()};
+    struct json_object *bookings = ticket_rows(store, "bookings");
+    for (size_t i = 0; i < json_object_array_length(bookings); i++) {
+        struct json_object *booking = json_object_array_get_idx(bookings, i);
+        if (ticket_number(booking, "id") <= after ||
+            ticket_number(booking, "user_id") != session->user_id)
+            continue;
+
+        bool cancelled = ticket_booking_cancelled(booking);
+        struct json_object *showing = ticket_find(store, "showings", ticket_number(booking, "showing_id"));
+        struct json_object *movie = ticket_find(store, "movies", ticket_number(showing, "movie_id"));
+        struct json_object *schedule = cancelled ? booking : showing;
+        struct json_object *theater = ticket_find(store, "theaters", ticket_number(schedule, "theater_id"));
+        struct json_object *cinema = ticket_find(store, "cinemas", ticket_number(theater, "cinema_id"));
+        if (!showing || !movie || !theater || !cinema) {
+            json_object_put(page.items);
+            return ticket_store_error();
+        }
+
+        struct json_object *row = json_object_new_object();
+        copy_field(row, "id", booking, "id");
+        copy_field(row, "showing_id", booking, "showing_id");
+        copy_field(row, "title", movie, "title");
+        copy_field(row, "cinema", cinema, "name");
+        copy_field(row, "theater", theater, "name");
+        copy_field(row, "location", cinema, "location");
+        copy_field(row, "starts_at", schedule, "starts_at");
+        copy_field(row, "created_at", booking, "created_at");
+        copy_field(row, "seats", booking, "seats");
+        ticket_put_text(row, "status", cancelled ? "CANCELLED" : "CONFIRMED");
+        if (!page_add(&page, row))
+            break;
+    }
+    return page_result(page, "bookings");
+}
+
 TicketResult ticket_add_cinema(TicketSession *session, struct json_object *data)
 {
     const char *name = ticket_text(ticket_field(data, "name"));
@@ -392,7 +435,8 @@ TicketResult ticket_update_showing(TicketSession *session, struct json_object *d
 
     struct json_object *bookings = ticket_rows(store, "bookings");
     for (size_t i = 0; i < json_object_array_length(bookings); i++) {
-        if (ticket_number(json_object_array_get_idx(bookings, i), "showing_id") == id)
+        struct json_object *booking = json_object_array_get_idx(bookings, i);
+        if (ticket_number(booking, "showing_id") == id && !ticket_booking_cancelled(booking))
             return ticket_error("SHOWING_HAS_BOOKINGS", "A showing with bookings cannot be changed.");
     }
 

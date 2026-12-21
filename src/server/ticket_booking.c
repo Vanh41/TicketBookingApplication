@@ -16,6 +16,11 @@ static int seat_column(const char *seat)
     return column * 10 + seat[2] - '0';
 }
 
+bool ticket_booking_cancelled(struct json_object *booking)
+{
+    return !strcmp(ticket_string(booking, "status"), "CANCELLED");
+}
+
 static struct json_object *booked_for(TicketStore *store, int showing_id)
 {
     struct json_object *booked = json_object_new_array();
@@ -23,7 +28,7 @@ static struct json_object *booked_for(TicketStore *store, int showing_id)
     size_t count = json_object_array_length(bookings);
     for (size_t i = 0; i < count; i++) {
         struct json_object *booking = json_object_array_get_idx(bookings, i);
-        if (ticket_number(booking, "showing_id") != showing_id)
+        if (ticket_number(booking, "showing_id") != showing_id || ticket_booking_cancelled(booking))
             continue;
         struct json_object *seats = ticket_field(booking, "seats");
         if (!json_object_is_type(seats, json_type_array)) {
@@ -168,7 +173,33 @@ TicketResult ticket_book(TicketSession *session, struct json_object *data)
     ticket_put_number(booking, "user_id", session->user_id);
     ticket_put_number(booking, "showing_id", showing_id);
     ticket_put_text(booking, "created_at", created_at);
+    ticket_put_text(booking, "status", "CONFIRMED");
     json_object_object_add(booking, "seats", json_object_get(selection));
     int booking_id = ticket_append(store, "bookings", booking);
     return booking_id ? ticket_created("booking_id", booking_id) : ticket_store_error();
+}
+
+TicketResult ticket_cancel_booking(TicketSession *session, struct json_object *data)
+{
+    int booking_id = ticket_number(data, "booking_id");
+    if (!booking_id)
+        return ticket_invalid("Expected a positive booking_id.");
+
+    TicketStore *store = session->store;
+    struct json_object *booking = ticket_find(store, "bookings", booking_id);
+    if (!booking || ticket_number(booking, "user_id") != session->user_id)
+        return ticket_error("NOT_FOUND", "Booking not found.");
+    if (ticket_booking_cancelled(booking))
+        return ticket_created("booking_id", booking_id);
+
+    struct json_object *showing = ticket_find(store, "showings", ticket_number(booking, "showing_id"));
+    if (!showing)
+        return ticket_store_error();
+
+    /* Keep the canceled booking's original room and time even if the showing is edited later. */
+    ticket_put_number(booking, "theater_id", ticket_number(showing, "theater_id"));
+    ticket_put_text(booking, "starts_at", ticket_string(showing, "starts_at"));
+    ticket_put_text(booking, "status", "CANCELLED");
+    store->dirty_collection = "bookings";
+    return ticket_created("booking_id", booking_id);
 }

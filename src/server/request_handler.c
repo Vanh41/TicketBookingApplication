@@ -28,6 +28,8 @@ static const Action actions[] = {
     {"GET_SHOWINGS",   BUYER | MANAGER,         ticket_showings},
     {"GET_SEATS",      BUYER,                   ticket_get_seats},
     {"BOOK_TICKETS",   BUYER,                   ticket_book},
+    {"LIST_BOOKINGS",  BUYER,                   ticket_bookings},
+    {"CANCEL_BOOKING", BUYER,                   ticket_cancel_booking},
     {"LIST_THEATERS",  BUYER | MANAGER | ADMIN, ticket_theaters},
     {"ADD_MOVIE",      MANAGER,                 ticket_add_movie},
     {"ADD_SHOWING",    MANAGER,                 ticket_add_showing},
