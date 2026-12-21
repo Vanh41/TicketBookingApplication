@@ -474,12 +474,10 @@ static int show_seat_map(struct json_object *data)
     const char *reset = ui_style("\033[0m");
     for (int row = 0; row < rows; row++) {
         for (int col = 0; col < columns; col++) {
-            char label[4];
-            snprintf(label, sizeof(label), "%c%d", 'A' + row, col + 1);
             if (taken[row][col])
                 printf(" %s%-3s%s", bold, "XX", reset);
             else
-                printf(" %-3s", label);
+                printf(" %c%-2d", 'A' + row, col + 1);
         }
         putchar('\n');
     }
@@ -616,7 +614,7 @@ static int show_success(const Command *command, struct json_object *data)
 
 static int exchange(TicketStream *stream, int id, const Command *command,
                     struct json_object *data, struct json_object **seat_maps,
-                    ClientSession *session)
+                    ClientSession *session, int redraw)
 {
     int showing_id = int_field(data, "showing_id");
     char showing_key[16];
@@ -632,10 +630,14 @@ static int exchange(TicketStream *stream, int id, const Command *command,
     put_text(request, "action", command->action);
     json_object_object_add(request, "data", data);
 
+    /* Redraw the menu before sending, so the SEND/RECV trace and the result
+       stay on screen below it. */
+    ClientSession before = *session;
+    if (redraw)
+        refresh_screen(*session);
     size_t length;
     json_object_to_json_string_length(request, JSON_C_TO_STRING_PLAIN, &length);
     if (length >= TICKET_MESSAGE_MAX) {
-        refresh_screen(*session);
         puts("Command is too large.");
         json_object_put(request);
         return 0;
@@ -683,7 +685,6 @@ static int exchange(TicketStream *stream, int id, const Command *command,
             json_object_put(*seat_maps);
             *seat_maps = json_object_new_object();
         }
-        refresh_screen(*session);
         if (!show_success(command, reply)) {
             json_object_put(response);
             fputs("Invalid reply from the server.\n", stderr);
@@ -692,10 +693,14 @@ static int exchange(TicketStream *stream, int id, const Command *command,
     } else {
         if (!strcmp(code, "NOT_LOGGED_IN"))
             *session = (ClientSession){.role = GUEST};
-        refresh_screen(*session);
         printf("%s%s%s: %s\n", ui_style("\033[1m"), code, ui_style("\033[0m"), message);
     }
     json_object_put(response);
+    /* A new role has other commands: show its menu below the result. */
+    if (isatty(STDIN_FILENO) && (session->role != before.role || session->user_id != before.user_id)) {
+        putchar('\n');
+        show_menu(*session);
+    }
     return ok;
 }
 
@@ -763,10 +768,10 @@ int client_main_loop(int sockfd)
         if (interactive && !strcmp(command->command, "register"))
             login_data = json_object_get(data);
 
-        int outcome = exchange(&stream, id, command, data, &seat_maps, &session);
+        int outcome = exchange(&stream, id, command, data, &seat_maps, &session, 1);
         id = id == INT_MAX ? 1 : id + 1;
         if (outcome > 0 && login_data) {
-            outcome = exchange(&stream, id, find_command("login"), login_data, &seat_maps, &session);
+            outcome = exchange(&stream, id, find_command("login"), login_data, &seat_maps, &session, 0);
             login_data = NULL;
             id = id == INT_MAX ? 1 : id + 1;
             if (outcome > 0)

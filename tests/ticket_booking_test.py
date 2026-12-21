@@ -1338,7 +1338,9 @@ class CliTests(TicketTest):
         result = terminal.expect("tickets> ")
         self.assertIn(b"Logged in as BUYER", result)
         self.assertIn(b"Movie tickets | Buyer", result)
-        self.assertLess(result.index(b"Movie tickets | Buyer"), result.index(b"Logged in as BUYER"))
+        # The menu is redrawn before sending, so the trace and result stay visible;
+        # the menu of the new role follows the result.
+        self.assertLess(result.index(b"Logged in as BUYER"), result.rindex(b"Movie tickets | Buyer"))
         self.assertIn(b"book SHOWING_ID SEAT", result)
         self.assertNotIn(b"add-cinema", result)
         self.assertNotIn(SECRET.encode(), result)
@@ -1353,8 +1355,9 @@ class CliTests(TicketTest):
         self.assertNotIn(b"Unknown command", result)
         terminal.send("logout")
         result = terminal.expect("tickets> ")
-        self.assertIn(b"Movie tickets | Guest", result)
-        self.assertNotIn(b"book SHOWING_ID", result)
+        after_logout = result.split(b"Logged out.", 1)[1]
+        self.assertIn(b"Movie tickets | Guest", after_logout)
+        self.assertNotIn(b"book SHOWING_ID", after_logout)
         self.assertEqual(self.bootstrap().returncode, 0)
         terminal.send("login rootadmin")
         terminal.expect("Password: ")
