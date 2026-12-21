@@ -11,6 +11,7 @@
 | Tra cú pháp CLI, payload JSON, quyền và mã lỗi | [Giao thức TCP và lệnh CLI](docs/PROTOCOL.md) |
 | Hiểu race condition, các trường hợp còn mở và cách kiểm tra | [Xử lý đồng thời, tình huống biên và kiểm thử](docs/RELIABILITY.md) |
 | Chạy demo từng cảnh trước lớp | [Kịch bản demo](docs/DEMO.md) |
+| Ôn bảo vệ, đối chiếu rubric và chạy demo tự động | [Hướng dẫn bảo vệ](docs/DEFENSE_GUIDE.md) |
 | Kiểm thử thủ công theo rubric và ghi kết quả | [Kịch bản kiểm thử theo demo](tests/DEMO_TEST_PLAN.md) |
 | Chạy giao diện web và Network Inspector | [CINELINE web UI](web/README.md) |
 | Xem các ca kiểm thử tự động và đối chiếu rubric | [Bảng ca kiểm thử](tests/TEST_CASES.md) |

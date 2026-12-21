@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CINELINE · Select seats · mockup</title>
+<link rel="stylesheet" href="cineline.css">
+<style>
+.hall { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 0; }
+.screen { width: 580px; height: 44px; position: relative; margin-bottom: 18px; }
+.screen svg { width: 100%; height: 30px; display: block; }
+.screen span { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 700 10px var(--mono); letter-spacing: .5em; color: var(--ink-soft); }
+.grid { display: grid; grid-template-columns: 30px repeat(8, 64px); gap: 11px; align-items: center; }
+.grid .colh, .grid .rowh { font: 11px var(--mono); color: var(--ink-soft); text-align: center; }
+.seat { height: 50px; border: 1px solid var(--rule); background: var(--paper); font: 700 11px var(--mono); display: grid; place-items: center; position: relative; }
+.seat.booked { border-color: transparent; color: rgba(24,23,21,.42); background: var(--paper-3); text-decoration: line-through; }
+
+.seat.sel { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+.seat.lost { outline: 2px solid var(--red); outline-offset: 3px; }
+.seat.lost::after { content: "TAKEN"; position: absolute; top: -9px; right: -10px; background: var(--red); color: var(--paper); font: 700 8px var(--mono); letter-spacing: .08em; padding: 2px 4px; transform: rotate(4deg); }
+.legend { display: flex; gap: 22px; margin-top: 26px; font: 11px var(--mono); color: var(--ink-soft); }
+.legend span { display: flex; align-items: center; gap: 7px; }
+.legend i { width: 14px; height: 14px; border: 1px solid var(--rule); display: block; }
+.legend i.b { border-color: transparent; background: var(--paper-3); }
+.legend i.s { background: var(--blue); border-color: var(--blue); }
+.stub { margin-bottom: 28px; }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="main">
+    <section class="left">
+      <div>
+        <div class="eyebrow">SELECT SEATS · SHOWING #2</div>
+        <div class="title-row">
+          <h1 class="display">Ocean Drift</h1>
+          <div class="meta"><b>Adventure</b> · 120 min<br>Cinema Da Nang · Room 2<br><span class="when">WED 15 JAN 2030 · 19:30</span></div>
+        </div>
+      </div>
+      <div class="notice" style="margin-top:20px"><span class="code">SEAT_UNAVAILABLE</span><span class="grow">Seat B1 is already booked. No seats were held.</span><span class="ref">id 8</span><span class="ref" style="font-size:15px">×</span></div>
+
+      <div class="hall">
+        <div class="screen">
+          <svg viewBox="0 0 580 30" preserveAspectRatio="none"><path d="M4 26 Q290 -6 576 26" fill="none" stroke="#181715" stroke-width="2"/></svg>
+          <span>SCREEN</span>
+        </div>
+        <div class="grid" id="grid"></div>
+        <div class="legend">
+          <span><i></i>OPEN</span>
+          <span><i class="s"></i>SELECTED · C4 C5</span>
+          <span><i class="b"></i>BOOKED · A1 A2 B1</span>
+        </div>
+      </div>
+
+      <div class="stub">
+        <div class="body">
+          <div><div class="lab">Admit two · seats</div><div class="big">C4, C5</div></div>
+          <div class="facts">Room <b>2</b> · Da Nang<br><b>15 JAN 2030</b> · <b>19:30</b></div>
+          <div class="facts">expected_showing<br><b>theater 4 · 19:30</b></div>
+        </div>
+        <div class="tear"><button class="stamp">BOOK 2 SEATS<small>BOOK_TICKETS · 144 B</small></button></div>
+      </div>
+    </section>
+    <aside class="right" id="inspector"></aside>
+  </div>
+</div>
+<script src="shell.js"></script>
+<script>
+renderShell({ screen: "03 SELECT SEATS", role: "BUYER", user: "buyer_a", connected: "00:12:41", lastRtt: "1.2 ms" });
+const grid = document.getElementById("grid"), booked = ["A1", "A2", "B1"], sel = ["C4", "C5"];
+grid.insertAdjacentHTML("beforeend", "<span></span>" + [1,2,3,4,5,6,7,8].map(c => `<span class="colh">${c}</span>`).join(""));
+for (const r of "ABCD") {
+  grid.insertAdjacentHTML("beforeend", `<span class="rowh">${r}</span>`);
+  for (let c = 1; c <= 8; c++) {
+    const id = r + c, cls = booked.includes(id) ? "booked" + (id === "B1" ? " lost" : "") : sel.includes(id) ? "sel" : "";
+    grid.insertAdjacentHTML("beforeend", `<div class="seat ${cls}"><span>${id}</span></div>`);
+  }
+}
+const show = { theater_id: 4, starts_at: "2030-01-15 19:30" };
+renderInspector(document.getElementById("inspector"), {
+  idle: "29:48", port: 51822, fd: 5,
+  earlier: [
+    { rtt: 0.5, req: { id: 5, action: "SEARCH_MOVIES", data: { title: "ocean" } },
+      res: { id: 5, status: "OK", data: { movies: [{ id: 1, title: "Ocean Drift", genre: "Adventure", duration: 120 }] } } },
+    { rtt: 0.6, req: { id: 6, action: "BROWSE_MOVIES", data: { date: "2030-01-15" } },
+      res: { id: 6, status: "OK", data: { showings: [1, 2, 3, 4].map(i => ({ id: i, movie_id: i < 4 ? 1 : 2, title: i < 4 ? "Ocean Drift" : "City Nights", genre: i < 4 ? "Adventure" : "Drama", cinema: i === 2 ? "Cinema Da Nang" : "Cinema Hanoi", theater: i === 4 || i === 2 ? "Room 2" : "Room 1", location: i === 2 ? "Da Nang" : "Hanoi", starts_at: ["2030-01-15 18:00", "2030-01-15 19:30", "2030-01-15 20:00", "2030-01-15 19:30"][i - 1] })) } } }
+  ],
+  frames: [
+    { t: ["19:31:02.114", "19:31:02.115"], rtt: 0.4, okLabel: "OK · 3 booked",
+      req: { id: 7, action: "GET_SEATS", data: { showing_id: 2 } },
+      res: { id: 7, status: "OK", data: { layout: "4x8", booked: ["A1", "A2", "B1"], showing: show } } },
+    { t: ["19:31:09.870", "19:31:09.871"], rtt: 1.1, note: "rolled back",
+      req: { id: 8, action: "BOOK_TICKETS", data: { showing_id: 2, seats: ["B1", "C4"], expected_showing: show } },
+      res: { id: 8, status: "ERROR", error: { code: "SEAT_UNAVAILABLE", message: "Seat B1 is already booked." } } },
+    { t: ["19:31:15.402", "19:31:15.403"], rtt: 1.2, okLabel: "OK · booking #3", note: "committed", on: true,
+      req: { id: 9, action: "BOOK_TICKETS", data: { showing_id: 2, seats: ["C4", "C5"], expected_showing: show } },
+      res: { id: 9, status: "OK", data: { booking_id: 3 } } }
+  ]
+});
+</script>
+</body>
+</html>

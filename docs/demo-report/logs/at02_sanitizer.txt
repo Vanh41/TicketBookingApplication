@@ -1,0 +1,73 @@
+$ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp/ticket-asan CFLAGS="-O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie"
+started 2026-12-15 04:44:26 UTC
+mkdir -p "/tmp/ticket-asan"
+cc -Iinclude -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie -I/usr/include/json-c  -pthread -o "/tmp/ticket-asan/server" src/server/main.c src/server/request_handler.c src/server/ticket_store.c src/server/ticket_auth.c src/server/ticket_catalog.c src/server/ticket_booking.c src/common/utils.c src/common/network.c src/common/ticket_protocol.c -ljson-c -lcrypto
+cc -Iinclude -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie -I/usr/include/json-c -o "/tmp/ticket-asan/client" src/client/main.c src/client/ticket_cli.c src/common/network.c src/common/ticket_protocol.c -ljson-c
+TICKET_TEST_BIN="/tmp/ticket-asan" python3 tests/ticket_booking_test.py
+test_07_registration_boundaries_and_duplicate (__main__.AuthTests.test_07_registration_boundaries_and_duplicate) ... ok
+test_08_login_session_transitions (__main__.AuthTests.test_08_login_session_transitions) ... ok
+test_09_admin_bootstrap_rejects_bad_input_and_is_idempotent (__main__.AuthTests.test_09_admin_bootstrap_rejects_bad_input_and_is_idempotent) ... ok
+test_10_roles_and_live_permission_changes (__main__.AuthTests.test_10_roles_and_live_permission_changes) ... ok
+test_11_admin_validation_and_last_admin (__main__.AuthTests.test_11_admin_validation_and_last_admin) ... ok
+test_12_hashes_are_salted_and_unique (__main__.AuthTests.test_12_hashes_are_salted_and_unique) ... ok
+test_13_duplicate_concurrent_registration_has_one_winner (__main__.AuthTests.test_13_duplicate_concurrent_registration_has_one_winner) ... ok
+test_14_concurrent_demotion_keeps_one_admin (__main__.AuthTests.test_14_concurrent_demotion_keeps_one_admin) ... ok
+test_45_permission_matrix_for_all_actions (__main__.AuthTests.test_45_permission_matrix_for_all_actions) ... ok
+test_29_empty_and_updated_seat_maps_at_different_theaters (__main__.BookingTests.test_29_empty_and_updated_seat_maps_at_different_theaters) ... ok
+test_30_validation_and_missing_showings_leave_no_booking (__main__.BookingTests.test_30_validation_and_missing_showings_leave_no_booking) ... ok
+test_31_one_and_ten_seats_and_scope_per_showing (__main__.BookingTests.test_31_one_and_ten_seats_and_scope_per_showing) ... ok
+test_32_rolls_back_all_seats_if_one_is_taken (__main__.BookingTests.test_32_rolls_back_all_seats_if_one_is_taken) ... ok
+test_33_concurrent_overlapping_and_disjoint_bookings (__main__.BookingTests.test_33_concurrent_overlapping_and_disjoint_bookings) ... ok
+test_34_stale_seat_map_requires_refresh_after_schedule_change (__main__.BookingTests.test_34_stale_seat_map_requires_refresh_after_schedule_change) ... ok
+test_35_concurrent_update_and_booking_use_same_showing_state (__main__.BookingTests.test_35_concurrent_update_and_booking_use_same_showing_state) ... ok
+test_36_storage_failure_preserves_file_and_allows_retry (__main__.BookingTests.test_36_storage_failure_preserves_file_and_allows_retry) ... ok
+test_37_persists_users_catalog_schedule_and_booking_after_restart (__main__.BookingTests.test_37_persists_users_catalog_schedule_and_booking_after_restart) ... ok
+test_49_disconnect_before_booking_delimiter_has_no_side_effect (__main__.BookingTests.test_49_disconnect_before_booking_delimiter_has_no_side_effect) ... ok
+test_50_booking_persists_when_client_closes_without_reading_reply (__main__.BookingTests.test_50_booking_persists_when_client_closes_without_reading_reply) ... ok
+test_51_concurrent_batches_leave_only_the_winning_seats (__main__.BookingTests.test_51_concurrent_batches_leave_only_the_winning_seats) ... ok
+test_52_maximum_supported_theater_fits_in_one_seat_map_response (__main__.BookingTests.test_52_maximum_supported_theater_fits_in_one_seat_map_response) ... ok
+test_55_booking_waits_for_another_process_holding_the_store_lock (__main__.BookingTests.test_55_booking_waits_for_another_process_holding_the_store_lock) ... ok
+test_57_generated_ids_stay_within_protocol_range (__main__.BookingTests.test_57_generated_ids_stay_within_protocol_range) ... ok
+test_15_add_movie_boundaries_and_persistence (__main__.CatalogTests.test_15_add_movie_boundaries_and_persistence) ... ok
+test_16_invalid_movie_fields_have_no_side_effect (__main__.CatalogTests.test_16_invalid_movie_fields_have_no_side_effect) ... ok
+test_17_search_title_literal_case_insensitive_and_missing (__main__.CatalogTests.test_17_search_title_literal_case_insensitive_and_missing) ... ok
+test_18_browse_filters_individually_and_together (__main__.CatalogTests.test_18_browse_filters_individually_and_together) ... ok
+test_19_bad_browse_filters_and_ids (__main__.CatalogTests.test_19_bad_browse_filters_and_ids) ... ok
+test_20_paginate_all_list_endpoints_without_skipping (__main__.CatalogTests.test_20_paginate_all_list_endpoints_without_skipping) ... ok
+test_21_theater_discovery_matches_layouts (__main__.CatalogTests.test_21_theater_discovery_matches_layouts) ... ok
+test_38_cli_demo_for_all_roles (__main__.CliTests.test_38_cli_demo_for_all_roles) ... ok
+test_39_cli_bad_arguments_and_server_errors_recover (__main__.CliTests.test_39_cli_bad_arguments_and_server_errors_recover) ... ok
+test_40_cli_bad_startup_arguments (__main__.CliTests.test_40_cli_bad_startup_arguments) ... ok
+test_41_cli_hides_interactive_password (__main__.CliTests.test_41_cli_hides_interactive_password) ... ok
+test_42_cli_resends_seat_map_snapshot_after_schedule_refresh (__main__.CliTests.test_42_cli_resends_seat_map_snapshot_after_schedule_refresh) ... ok
+test_43_cli_reports_connection_refused (__main__.CliTests.test_43_cli_reports_connection_refused) ... ok
+test_44_sold_out_seat_map_has_no_available_labels (__main__.CliTests.test_44_sold_out_seat_map_has_no_available_labels) ... ok
+test_46_fresh_install_interactive_admin_setup (__main__.CliTests.test_46_fresh_install_interactive_admin_setup) ... ok
+test_47_cli_rejects_lost_or_invalid_reply (__main__.CliTests.test_47_cli_rejects_lost_or_invalid_reply) ... ok
+test_53_cli_rejects_invalid_success_payload_for_action (__main__.CliTests.test_53_cli_rejects_invalid_success_payload_for_action) ... ok
+test_54_cli_drops_seat_snapshot_when_switching_accounts (__main__.CliTests.test_54_cli_drops_seat_snapshot_when_switching_accounts) ... ok
+test_56_cli_renders_the_requested_action_with_extra_response_fields (__main__.CliTests.test_56_cli_renders_the_requested_action_with_extra_response_fields) ... ok
+test_01_connection_and_disconnect (__main__.NetworkTests.test_01_connection_and_disconnect) ... ok
+test_02_tcp_split_and_pipelined_requests (__main__.NetworkTests.test_02_tcp_split_and_pipelined_requests) ... ok
+test_03_malformed_envelopes_and_utf8 (__main__.NetworkTests.test_03_malformed_envelopes_and_utf8) ... ok
+test_04_id_and_unknown_action (__main__.NetworkTests.test_04_id_and_unknown_action) ... ok
+test_05_frame_size_and_recovery (__main__.NetworkTests.test_05_frame_size_and_recovery) ... ok
+test_06_log_requests_responses_and_redaction (__main__.NetworkTests.test_06_log_requests_responses_and_redaction) ... ok
+test_48_utf8_split_at_frame_byte_limit (__main__.NetworkTests.test_48_utf8_split_at_frame_byte_limit) ... ok
+test_58_trace_prints_every_frame_unchanged (__main__.NetworkTests.test_58_trace_prints_every_frame_unchanged) ... ok
+test_59_server_keeps_accepting_after_running_out_of_descriptors (__main__.NetworkTests.test_59_server_keeps_accepting_after_running_out_of_descriptors) ... ok
+test_60_read_timeouts_close_idle_and_incomplete_requests (__main__.NetworkTests.test_60_read_timeouts_close_idle_and_incomplete_requests) ... ok
+test_22_batch_creation_order_and_slot_count (__main__.ScheduleTests.test_22_batch_creation_order_and_slot_count) ... ok
+test_23_calendar_boundaries_and_missing_entities (__main__.ScheduleTests.test_23_calendar_boundaries_and_missing_entities) ... ok
+test_24_overlap_and_boundary_across_midnight (__main__.ScheduleTests.test_24_overlap_and_boundary_across_midnight) ... ok
+test_25_batch_rolls_back_after_internal_conflict_or_missing_room (__main__.ScheduleTests.test_25_batch_rolls_back_after_internal_conflict_or_missing_room) ... ok
+test_26_update_room_and_time_and_reject_invalid_updates (__main__.ScheduleTests.test_26_update_room_and_time_and_reject_invalid_updates) ... ok
+test_27_booked_showings_cannot_be_edited (__main__.ScheduleTests.test_27_booked_showings_cannot_be_edited) ... ok
+test_28_concurrent_scheduling_detects_overlap (__main__.ScheduleTests.test_28_concurrent_scheduling_detects_overlap) ... ok
+
+----------------------------------------------------------------------
+Ran 60 tests in 25.017s
+
+OK
+elapsed 28.77s
+exit 0

@@ -1,0 +1,950 @@
+{
+ "steps": [
+  {
+   "scene": "Chuẩn bị trước buổi thuyết trình",
+   "terminal": "server",
+   "cmd": "make\nproject_root=\"$PWD\"\ndemo_dir=\"$(mktemp -d /tmp/it4062-ticket.XXXXXX)\"\necho \"$demo_dir\" > /tmp/it4062-demo-dir\ncd \"$demo_dir\"\nTICKET_ADMIN_PASSWORD=Admin1234 \"$project_root/bin/server\" --init-admin admin\nTICKET_FRAME_TIMEOUT=10 \"$project_root/bin/server\" 43636",
+   "out": [
+    "make: Nothing to be done for 'all'.",
+    "[2026-12-20 17:22:11] INIT_ADMIN status=STARTED",
+    "[2026-12-20 17:22:11] INIT_ADMIN status=CREATED user_id=1 username=admin",
+    "An admin account is configured.",
+    "[2026-12-20 17:22:11] Ticket server listening on TCP port 43636"
+   ],
+   "time": "17:22:11"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "./bin/client 127.0.0.1 43636",
+   "out": [
+    "[menu] Movie tickets | Guest"
+   ],
+   "time": "17:22:12"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "search \"Đại Dương\"",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:12.157] SEND fd=3 | {\"id\":1,\"action\":\"SEARCH_MOVIES\",\"data\":{\"title\":\"Đại Dương\"}}",
+    "[17:22:12.158] RECV fd=3 | {\"id\":1,\"status\":\"ERROR\",\"error\":{\"code\":\"NOT_LOGGED_IN\",\"message\":\"Log in to use this action.\"}}",
+    "NOT_LOGGED_IN: Log in to use this action."
+   ],
+   "time": "17:22:12"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "login admin Admin1234",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:12.607] SEND fd=3 | {\"id\":2,\"action\":\"LOGIN\",\"data\":{\"username\":\"admin\",\"password\":\"Admin1234\"}}",
+    "[17:22:12.608] RECV fd=3 | {\"id\":2,\"status\":\"OK\",\"data\":{\"user_id\":1,\"role\":\"ADMIN\"}}",
+    "Logged in as ADMIN (user #1).",
+    "[menu] Movie tickets | Admin (user #1)"
+   ],
+   "time": "17:22:13"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "create-user manager BUYER Manager1234",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:13.057] SEND fd=3 | {\"id\":3,\"action\":\"CREATE_USER\",\"data\":{\"username\":\"manager\",\"password\":\"Manager1234\",\"role\":\"BUYER\"}}",
+    "[17:22:13.058] RECV fd=3 | {\"id\":3,\"status\":\"OK\",\"data\":{\"user_id\":2}}",
+    "Created user #2."
+   ],
+   "time": "17:22:13"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "set-role 2 MANAGER",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:13.508] SEND fd=3 | {\"id\":4,\"action\":\"SET_ROLE\",\"data\":{\"user_id\":2,\"new_role\":\"MANAGER\"}}",
+    "[17:22:13.509] RECV fd=3 | {\"id\":4,\"status\":\"OK\",\"data\":{\"user_id\":2,\"role\":\"MANAGER\"}}",
+    "User #2 now has the MANAGER role."
+   ],
+   "time": "17:22:13"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "create-user buyer_b BUYER BuyerB1234",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:13.958] SEND fd=3 | {\"id\":5,\"action\":\"CREATE_USER\",\"data\":{\"username\":\"buyer_b\",\"password\":\"BuyerB1234\",\"role\":\"BUYER\"}}",
+    "[17:22:13.959] RECV fd=3 | {\"id\":5,\"status\":\"OK\",\"data\":{\"user_id\":3}}",
+    "Created user #3."
+   ],
+   "time": "17:22:14"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "set-role 999 BUYER",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:14.409] SEND fd=3 | {\"id\":6,\"action\":\"SET_ROLE\",\"data\":{\"user_id\":999,\"new_role\":\"BUYER\"}}",
+    "[17:22:14.410] RECV fd=3 | {\"id\":6,\"status\":\"ERROR\",\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"User not found.\"}}",
+    "NOT_FOUND: User not found."
+   ],
+   "time": "17:22:14"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "set-role 1 BUYER",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:14.860] SEND fd=3 | {\"id\":7,\"action\":\"SET_ROLE\",\"data\":{\"user_id\":1,\"new_role\":\"BUYER\"}}",
+    "[17:22:14.861] RECV fd=3 | {\"id\":7,\"status\":\"ERROR\",\"error\":{\"code\":\"PERMISSION_DENIED\",\"message\":\"At least one admin account must remain.\"}}",
+    "PERMISSION_DENIED: At least one admin account must remain."
+   ],
+   "time": "17:22:15"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "add-cinema \"Cinema Hanoi\" \"Hanoi\"",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:15.310] SEND fd=3 | {\"id\":8,\"action\":\"ADD_CINEMA\",\"data\":{\"name\":\"Cinema Hanoi\",\"location\":\"Hanoi\"}}",
+    "[17:22:15.311] RECV fd=3 | {\"id\":8,\"status\":\"OK\",\"data\":{\"cinema_id\":1}}",
+    "Created cinema #1."
+   ],
+   "time": "17:22:15"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "add-cinema \"Cinema Da Nang\" \"Da Nang\"",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:15.761] SEND fd=3 | {\"id\":9,\"action\":\"ADD_CINEMA\",\"data\":{\"name\":\"Cinema Da Nang\",\"location\":\"Da Nang\"}}",
+    "[17:22:15.762] RECV fd=3 | {\"id\":9,\"status\":\"OK\",\"data\":{\"cinema_id\":2}}",
+    "Created cinema #2."
+   ],
+   "time": "17:22:16"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "add-theater 1 \"Room 1\" 6 10",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:16.212] SEND fd=3 | {\"id\":10,\"action\":\"ADD_THEATER\",\"data\":{\"cinema_id\":1,\"rows\":6,\"columns\":10,\"name\":\"Room 1\"}}",
+    "[17:22:16.213] RECV fd=3 | {\"id\":10,\"status\":\"OK\",\"data\":{\"theater_id\":1}}",
+    "Created theater #1."
+   ],
+   "time": "17:22:16"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "add-theater 1 \"Room 2\" 5 8",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:16.662] SEND fd=3 | {\"id\":11,\"action\":\"ADD_THEATER\",\"data\":{\"cinema_id\":1,\"rows\":5,\"columns\":8,\"name\":\"Room 2\"}}",
+    "[17:22:16.663] RECV fd=3 | {\"id\":11,\"status\":\"OK\",\"data\":{\"theater_id\":2}}",
+    "Created theater #2."
+   ],
+   "time": "17:22:17"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "add-theater 2 \"Room 1\" 6 10",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:17.113] SEND fd=3 | {\"id\":12,\"action\":\"ADD_THEATER\",\"data\":{\"cinema_id\":2,\"rows\":6,\"columns\":10,\"name\":\"Room 1\"}}",
+    "[17:22:17.114] RECV fd=3 | {\"id\":12,\"status\":\"OK\",\"data\":{\"theater_id\":3}}",
+    "Created theater #3."
+   ],
+   "time": "17:22:17"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "add-theater 2 \"Room 2\" 4 8",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:17.563] SEND fd=3 | {\"id\":13,\"action\":\"ADD_THEATER\",\"data\":{\"cinema_id\":2,\"rows\":4,\"columns\":8,\"name\":\"Room 2\"}}",
+    "[17:22:17.564] RECV fd=3 | {\"id\":13,\"status\":\"OK\",\"data\":{\"theater_id\":4}}",
+    "Created theater #4."
+   ],
+   "time": "17:22:18"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "theaters",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:18.014] SEND fd=3 | {\"id\":14,\"action\":\"LIST_THEATERS\",\"data\":{}}",
+    "[17:22:18.014] RECV fd=3 | {\"id\":14,\"status\":\"OK\",\"data\":{\"theaters\":[{\"id\":1,\"cinema\":\"Cinema Hanoi\",\"location\":\"Hanoi\",\"theater\":\"Room 1\",\"rows\":6,\"columns\":10},{\"id\":2,\"cinema\":\"Cinema Hanoi\",\"location\":\"Hanoi\",\"theater\":\"Room 2\",\"rows\":5,\"columns\":8},{\"id\":3,\"cinema\":\"Cinema Da Nang\",\"location\":\"Da Nang\",\"theater\":\"Room 1\",\"rows\":6,\"columns\":10},{\"id\":4,\"cinema\":\"Cinema Da Nang\",\"location\":\"Da Nang\",\"theater\":\"Room 2\",\"rows\":4,\"columns\":8}]}}",
+    "#1 Cinema Hanoi / Room 1 | Hanoi | 6x10 seats",
+    "#2 Cinema Hanoi / Room 2 | Hanoi | 5x8 seats",
+    "#3 Cinema Da Nang / Room 1 | Da Nang | 6x10 seats",
+    "#4 Cinema Da Nang / Room 2 | Da Nang | 4x8 seats"
+   ],
+   "time": "17:22:18"
+  },
+  {
+   "scene": "Cảnh 1. Admin, phân quyền và rạp chiếu (khoảng 1,5 phút)",
+   "terminal": "staff",
+   "cmd": "logout",
+   "out": [
+    "[menu] Movie tickets | Admin (user #1)",
+    "[17:22:18.464] SEND fd=3 | {\"id\":15,\"action\":\"LOGOUT\",\"data\":{}}",
+    "[17:22:18.465] RECV fd=3 | {\"id\":15,\"status\":\"OK\",\"data\":{}}",
+    "Logged out.",
+    "[menu] Movie tickets | Guest"
+   ],
+   "time": "17:22:18"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "login manager Manager1234",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:18.915] SEND fd=3 | {\"id\":16,\"action\":\"LOGIN\",\"data\":{\"username\":\"manager\",\"password\":\"Manager1234\"}}",
+    "[17:22:18.916] RECV fd=3 | {\"id\":16,\"status\":\"OK\",\"data\":{\"user_id\":2,\"role\":\"MANAGER\"}}",
+    "Logged in as MANAGER (user #2).",
+    "[menu] Movie tickets | Sales manager (user #2)"
+   ],
+   "time": "17:22:19"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "theaters",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:19.366] SEND fd=3 | {\"id\":17,\"action\":\"LIST_THEATERS\",\"data\":{}}",
+    "[17:22:19.366] RECV fd=3 | {\"id\":17,\"status\":\"OK\",\"data\":{\"theaters\":[{\"id\":1,\"cinema\":\"Cinema Hanoi\",\"location\":\"Hanoi\",\"theater\":\"Room 1\",\"rows\":6,\"columns\":10},{\"id\":2,\"cinema\":\"Cinema Hanoi\",\"location\":\"Hanoi\",\"theater\":\"Room 2\",\"rows\":5,\"columns\":8},{\"id\":3,\"cinema\":\"Cinema Da Nang\",\"location\":\"Da Nang\",\"theater\":\"Room 1\",\"rows\":6,\"columns\":10},{\"id\":4,\"cinema\":\"Cinema Da Nang\",\"location\":\"Da Nang\",\"theater\":\"Room 2\",\"rows\":4,\"columns\":8}]}}",
+    "#1 Cinema Hanoi / Room 1 | Hanoi | 6x10 seats",
+    "#2 Cinema Hanoi / Room 2 | Hanoi | 5x8 seats",
+    "#3 Cinema Da Nang / Room 1 | Da Nang | 6x10 seats",
+    "#4 Cinema Da Nang / Room 2 | Da Nang | 4x8 seats"
+   ],
+   "time": "17:22:19"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "add-movie \"Đại Dương\" \"Phiêu lưu\" 120 \"Chuyến đi biển.\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:19.816] SEND fd=3 | {\"id\":18,\"action\":\"ADD_MOVIE\",\"data\":{\"duration\":120,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"description\":\"Chuyến đi biển.\"}}",
+    "[17:22:19.817] RECV fd=3 | {\"id\":18,\"status\":\"OK\",\"data\":{\"movie_id\":1}}",
+    "Created movie #1."
+   ],
+   "time": "17:22:20"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "add-movie \"Đêm Thành Phố\" \"Tâm lý\" 90 \"Một đêm trong thành phố.\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:20.267] SEND fd=3 | {\"id\":19,\"action\":\"ADD_MOVIE\",\"data\":{\"duration\":90,\"title\":\"Đêm Thành Phố\",\"genre\":\"Tâm lý\",\"description\":\"Một đêm trong thành phố.\"}}",
+    "[17:22:20.268] RECV fd=3 | {\"id\":19,\"status\":\"OK\",\"data\":{\"movie_id\":2}}",
+    "Created movie #2."
+   ],
+   "time": "17:22:20"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "add-showing 1 1 \"2030-01-15 18:00\" 3 \"2030-01-15 18:00\" 1 \"2030-01-15 20:00\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:20.718] SEND fd=3 | {\"id\":20,\"action\":\"ADD_SHOWING\",\"data\":{\"movie_id\":1,\"slots\":[{\"theater_id\":1,\"starts_at\":\"2030-01-15 18:00\"},{\"theater_id\":3,\"starts_at\":\"2030-01-15 18:00\"},{\"theater_id\":1,\"starts_at\":\"2030-01-15 20:00\"}]}}",
+    "[17:22:20.719] RECV fd=3 | {\"id\":20,\"status\":\"OK\",\"data\":{\"showing_ids\":[1,2,3]}}",
+    "Created showings #1 #2 #3."
+   ],
+   "time": "17:22:21"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "add-showing 2 2 \"2030-01-15 19:30\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:21.169] SEND fd=3 | {\"id\":21,\"action\":\"ADD_SHOWING\",\"data\":{\"movie_id\":2,\"slots\":[{\"theater_id\":2,\"starts_at\":\"2030-01-15 19:30\"}]}}",
+    "[17:22:21.170] RECV fd=3 | {\"id\":21,\"status\":\"OK\",\"data\":{\"showing_ids\":[4]}}",
+    "Created showings #4."
+   ],
+   "time": "17:22:21"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "update-showing 2 theater_id=4 starts_at=\"2030-01-15 19:30\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:21.619] SEND fd=3 | {\"id\":22,\"action\":\"UPDATE_SHOWING\",\"data\":{\"showing_id\":2,\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}",
+    "[17:22:21.621] RECV fd=3 | {\"id\":22,\"status\":\"OK\",\"data\":{\"showing\":{\"id\":2,\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "Showing #2 updated to theater #4 at 2030-01-15 19:30."
+   ],
+   "time": "17:22:22"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "showings 1",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:22.070] SEND fd=3 | {\"id\":23,\"action\":\"GET_SHOWINGS\",\"data\":{\"movie_id\":1}}",
+    "[17:22:22.071] RECV fd=3 | {\"id\":23,\"status\":\"OK\",\"data\":{\"showings\":[{\"id\":1,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Hanoi\",\"theater\":\"Room 1\",\"location\":\"Hanoi\",\"starts_at\":\"2030-01-15 18:00\"},{\"id\":2,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Da Nang\",\"theater\":\"Room 2\",\"location\":\"Da Nang\",\"starts_at\":\"2030-01-15 19:30\"},{\"id\":3,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Hanoi\",\"theater\":\"Room 1\",\"location\":\"Hanoi\",\"starts_at\":\"2030-01-15 20:00\"}]}}",
+    "#1 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 18:00",
+    "#2 Đại Dương | Phiêu lưu | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30",
+    "#3 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 20:00"
+   ],
+   "time": "17:22:22"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "add-showing 1 1 \"2030-01-15 19:59\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:22.520] SEND fd=3 | {\"id\":24,\"action\":\"ADD_SHOWING\",\"data\":{\"movie_id\":1,\"slots\":[{\"theater_id\":1,\"starts_at\":\"2030-01-15 19:59\"}]}}",
+    "[17:22:22.521] RECV fd=3 | {\"id\":24,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_CONFLICT\",\"message\":\"The theater already has an overlapping showing.\"}}",
+    "SHOWING_CONFLICT: The theater already has an overlapping showing."
+   ],
+   "time": "17:22:22"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "update-showing 3 starts_at=\"2030-01-15 19:30\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:22.971] SEND fd=3 | {\"id\":25,\"action\":\"UPDATE_SHOWING\",\"data\":{\"showing_id\":3,\"starts_at\":\"2030-01-15 19:30\"}}",
+    "[17:22:22.972] RECV fd=3 | {\"id\":25,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_CONFLICT\",\"message\":\"The theater already has an overlapping showing.\"}}",
+    "SHOWING_CONFLICT: The theater already has an overlapping showing."
+   ],
+   "time": "17:22:23"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "add-showing 1 3 \"2030-01-16 18:00\" 999 \"2030-01-16 18:00\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:23.421] SEND fd=3 | {\"id\":26,\"action\":\"ADD_SHOWING\",\"data\":{\"movie_id\":1,\"slots\":[{\"theater_id\":3,\"starts_at\":\"2030-01-16 18:00\"},{\"theater_id\":999,\"starts_at\":\"2030-01-16 18:00\"}]}}",
+    "[17:22:23.422] RECV fd=3 | {\"id\":26,\"status\":\"ERROR\",\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Theater not found.\"}}",
+    "NOT_FOUND: Theater not found."
+   ],
+   "time": "17:22:23"
+  },
+  {
+   "scene": "Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)",
+   "terminal": "staff",
+   "cmd": "showings 1",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:23.872] SEND fd=3 | {\"id\":27,\"action\":\"GET_SHOWINGS\",\"data\":{\"movie_id\":1}}",
+    "[17:22:23.873] RECV fd=3 | {\"id\":27,\"status\":\"OK\",\"data\":{\"showings\":[{\"id\":1,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Hanoi\",\"theater\":\"Room 1\",\"location\":\"Hanoi\",\"starts_at\":\"2030-01-15 18:00\"},{\"id\":2,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Da Nang\",\"theater\":\"Room 2\",\"location\":\"Da Nang\",\"starts_at\":\"2030-01-15 19:30\"},{\"id\":3,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Hanoi\",\"theater\":\"Room 1\",\"location\":\"Hanoi\",\"starts_at\":\"2030-01-15 20:00\"}]}}",
+    "#1 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 18:00",
+    "#2 Đại Dương | Phiêu lưu | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30",
+    "#3 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 20:00"
+   ],
+   "time": "17:22:24"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "./bin/client 127.0.0.1 43636",
+   "out": [
+    "[menu] Movie tickets | Guest"
+   ],
+   "time": "17:22:24"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "browse",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:24.975] SEND fd=3 | {\"id\":1,\"action\":\"BROWSE_MOVIES\",\"data\":{}}",
+    "[17:22:24.976] RECV fd=3 | {\"id\":1,\"status\":\"ERROR\",\"error\":{\"code\":\"NOT_LOGGED_IN\",\"message\":\"Log in to use this action.\"}}",
+    "NOT_LOGGED_IN: Log in to use this action."
+   ],
+   "time": "17:22:25"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "login buyer_a BuyerA1234",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:25.427] SEND fd=3 | {\"id\":2,\"action\":\"LOGIN\",\"data\":{\"username\":\"buyer_a\",\"password\":\"BuyerA1234\"}}",
+    "[17:22:25.427] RECV fd=3 | {\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"INVALID_CREDENTIALS\",\"message\":\"Invalid username or password.\"}}",
+    "INVALID_CREDENTIALS: Invalid username or password."
+   ],
+   "time": "17:22:25"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "register buyer_a BuyerA1234",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:25.877] SEND fd=3 | {\"id\":3,\"action\":\"REGISTER\",\"data\":{\"username\":\"buyer_a\",\"password\":\"BuyerA1234\"}}",
+    "[17:22:25.878] RECV fd=3 | {\"id\":3,\"status\":\"OK\",\"data\":{\"user_id\":4}}",
+    "Created user #4.",
+    "[17:22:25.878] SEND fd=3 | {\"id\":4,\"action\":\"LOGIN\",\"data\":{\"username\":\"buyer_a\",\"password\":\"BuyerA1234\"}}",
+    "[17:22:25.879] RECV fd=3 | {\"id\":4,\"status\":\"OK\",\"data\":{\"user_id\":4,\"role\":\"BUYER\"}}",
+    "Logged in as BUYER (user #4).",
+    "[menu] Movie tickets | Buyer (user #4)",
+    "Account created successfully."
+   ],
+   "time": "17:22:26"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "logout",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:26.327] SEND fd=3 | {\"id\":5,\"action\":\"LOGOUT\",\"data\":{}}",
+    "[17:22:26.328] RECV fd=3 | {\"id\":5,\"status\":\"OK\",\"data\":{}}",
+    "Logged out.",
+    "[menu] Movie tickets | Guest"
+   ],
+   "time": "17:22:26"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "register buyer_a BuyerA1234",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:26.778] SEND fd=3 | {\"id\":6,\"action\":\"REGISTER\",\"data\":{\"username\":\"buyer_a\",\"password\":\"BuyerA1234\"}}",
+    "[17:22:26.779] RECV fd=3 | {\"id\":6,\"status\":\"ERROR\",\"error\":{\"code\":\"USERNAME_TAKEN\",\"message\":\"That username already exists.\"}}",
+    "USERNAME_TAKEN: That username already exists."
+   ],
+   "time": "17:22:27"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "login buyer_a SaiMatKhau1",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:27.229] SEND fd=3 | {\"id\":7,\"action\":\"LOGIN\",\"data\":{\"username\":\"buyer_a\",\"password\":\"SaiMatKhau1\"}}",
+    "[17:22:27.230] RECV fd=3 | {\"id\":7,\"status\":\"ERROR\",\"error\":{\"code\":\"INVALID_CREDENTIALS\",\"message\":\"Invalid username or password.\"}}",
+    "INVALID_CREDENTIALS: Invalid username or password."
+   ],
+   "time": "17:22:27"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "login buyer_a BuyerA1234",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:27.679] SEND fd=3 | {\"id\":8,\"action\":\"LOGIN\",\"data\":{\"username\":\"buyer_a\",\"password\":\"BuyerA1234\"}}",
+    "[17:22:27.680] RECV fd=3 | {\"id\":8,\"status\":\"OK\",\"data\":{\"user_id\":4,\"role\":\"BUYER\"}}",
+    "Logged in as BUYER (user #4).",
+    "[menu] Movie tickets | Buyer (user #4)"
+   ],
+   "time": "17:22:28"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "search \"đẠI dƯƠNG\"",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:28.128] SEND fd=3 | {\"id\":9,\"action\":\"SEARCH_MOVIES\",\"data\":{\"title\":\"đẠI dƯƠNG\"}}",
+    "[17:22:28.129] RECV fd=3 | {\"id\":9,\"status\":\"OK\",\"data\":{\"movies\":[{\"id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"duration\":120}]}}",
+    "#1 Đại Dương | Phiêu lưu | 120 min"
+   ],
+   "time": "17:22:28"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "search \"khong co phim nay\"",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:28.579] SEND fd=3 | {\"id\":10,\"action\":\"SEARCH_MOVIES\",\"data\":{\"title\":\"khong co phim nay\"}}",
+    "[17:22:28.579] RECV fd=3 | {\"id\":10,\"status\":\"OK\",\"data\":{\"movies\":[]}}",
+    "No movies found."
+   ],
+   "time": "17:22:29"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "browse location=\"Hanoi\"",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:29.029] SEND fd=3 | {\"id\":11,\"action\":\"BROWSE_MOVIES\",\"data\":{\"location\":\"Hanoi\"}}",
+    "[17:22:29.030] RECV fd=3 | {\"id\":11,\"status\":\"OK\",\"data\":{\"showings\":[{\"id\":1,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Hanoi\",\"theater\":\"Room 1\",\"location\":\"Hanoi\",\"starts_at\":\"2030-01-15 18:00\"},{\"id\":3,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Hanoi\",\"theater\":\"Room 1\",\"location\":\"Hanoi\",\"starts_at\":\"2030-01-15 20:00\"},{\"id\":4,\"movie_id\":2,\"title\":\"Đêm Thành Phố\",\"genre\":\"Tâm lý\",\"cinema\":\"Cinema Hanoi\",\"theater\":\"Room 2\",\"location\":\"Hanoi\",\"starts_at\":\"2030-01-15 19:30\"}]}}",
+    "#1 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 18:00",
+    "#3 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 20:00",
+    "#4 Đêm Thành Phố | Tâm lý | Cinema Hanoi / Room 2 | Hanoi | 2030-01-15 19:30"
+   ],
+   "time": "17:22:29"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "browse time=19:30",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:29.480] SEND fd=3 | {\"id\":12,\"action\":\"BROWSE_MOVIES\",\"data\":{\"time\":\"19:30\"}}",
+    "[17:22:29.481] RECV fd=3 | {\"id\":12,\"status\":\"OK\",\"data\":{\"showings\":[{\"id\":2,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Da Nang\",\"theater\":\"Room 2\",\"location\":\"Da Nang\",\"starts_at\":\"2030-01-15 19:30\"},{\"id\":4,\"movie_id\":2,\"title\":\"Đêm Thành Phố\",\"genre\":\"Tâm lý\",\"cinema\":\"Cinema Hanoi\",\"theater\":\"Room 2\",\"location\":\"Hanoi\",\"starts_at\":\"2030-01-15 19:30\"}]}}",
+    "#2 Đại Dương | Phiêu lưu | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30",
+    "#4 Đêm Thành Phố | Tâm lý | Cinema Hanoi / Room 2 | Hanoi | 2030-01-15 19:30"
+   ],
+   "time": "17:22:29"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "browse genre=\"Phiêu lưu\" location=\"Da Nang\" date=2030-01-15 time=19:30",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:29.931] SEND fd=3 | {\"id\":13,\"action\":\"BROWSE_MOVIES\",\"data\":{\"genre\":\"Phiêu lưu\",\"location\":\"Da Nang\",\"date\":\"2030-01-15\",\"time\":\"19:30\"}}",
+    "[17:22:29.932] RECV fd=3 | {\"id\":13,\"status\":\"OK\",\"data\":{\"showings\":[{\"id\":2,\"movie_id\":1,\"title\":\"Đại Dương\",\"genre\":\"Phiêu lưu\",\"cinema\":\"Cinema Da Nang\",\"theater\":\"Room 2\",\"location\":\"Da Nang\",\"starts_at\":\"2030-01-15 19:30\"}]}}",
+    "#2 Đại Dương | Phiêu lưu | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30"
+   ],
+   "time": "17:22:30"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "seats 2",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:30.382] SEND fd=3 | {\"id\":14,\"action\":\"GET_SEATS\",\"data\":{\"showing_id\":2}}",
+    "[17:22:30.383] RECV fd=3 | {\"id\":14,\"status\":\"OK\",\"data\":{\"layout\":\"4x8\",\"booked\":[],\"showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "Theater #4, 2030-01-15 19:30",
+    "Screen",
+    " A1  A2  A3  A4  A5  A6  A7  A8 ",
+    " B1  B2  B3  B4  B5  B6  B7  B8 ",
+    " C1  C2  C3  C4  C5  C6  C7  C8 ",
+    " D1  D2  D3  D4  D5  D6  D7  D8 ",
+    "XX = booked. Choose available labels with the book command."
+   ],
+   "time": "17:22:30"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "book 2 A1 A2",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:30.832] SEND fd=3 | {\"id\":15,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":2,\"seats\":[\"A1\",\"A2\"],\"expected_showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "[17:22:30.833] RECV fd=3 | {\"id\":15,\"status\":\"OK\",\"data\":{\"booking_id\":1}}",
+    "Booking #1 confirmed."
+   ],
+   "time": "17:22:31"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "seats 2",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:31.283] SEND fd=3 | {\"id\":16,\"action\":\"GET_SEATS\",\"data\":{\"showing_id\":2}}",
+    "[17:22:31.284] RECV fd=3 | {\"id\":16,\"status\":\"OK\",\"data\":{\"layout\":\"4x8\",\"booked\":[\"A1\",\"A2\"],\"showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "Theater #4, 2030-01-15 19:30",
+    "Screen",
+    " XX  XX  A3  A4  A5  A6  A7  A8 ",
+    " B1  B2  B3  B4  B5  B6  B7  B8 ",
+    " C1  C2  C3  C4  C5  C6  C7  C8 ",
+    " D1  D2  D3  D4  D5  D6  D7  D8 ",
+    "XX = booked. Choose available labels with the book command."
+   ],
+   "time": "17:22:31"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "book 2 A2 A1",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:31.733] SEND fd=3 | {\"id\":17,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":2,\"seats\":[\"A2\",\"A1\"],\"expected_showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "[17:22:31.734] RECV fd=3 | {\"id\":17,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}",
+    "SEAT_UNAVAILABLE: Seat A2 is already booked."
+   ],
+   "time": "17:22:32"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "book 2 A1 A1",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:32.184] SEND fd=3 | {\"id\":18,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":2,\"seats\":[\"A1\",\"A1\"],\"expected_showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "[17:22:32.185] RECV fd=3 | {\"id\":18,\"status\":\"ERROR\",\"error\":{\"code\":\"INVALID_REQUEST\",\"message\":\"Select each seat only once.\"}}",
+    "INVALID_REQUEST: Select each seat only once."
+   ],
+   "time": "17:22:32"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "book 2 E1",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:32.635] SEND fd=3 | {\"id\":19,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":2,\"seats\":[\"E1\"],\"expected_showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "[17:22:32.636] RECV fd=3 | {\"id\":19,\"status\":\"ERROR\",\"error\":{\"code\":\"INVALID_REQUEST\",\"message\":\"At least one seat is outside the theater layout.\"}}",
+    "INVALID_REQUEST: At least one seat is outside the theater layout."
+   ],
+   "time": "17:22:33"
+  },
+  {
+   "scene": "Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)",
+   "terminal": "buyer_a",
+   "cmd": "add-movie \"X\" \"Y\" 90 \"Z\"",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:33.085] SEND fd=3 | {\"id\":20,\"action\":\"ADD_MOVIE\",\"data\":{\"duration\":90,\"title\":\"X\",\"genre\":\"Y\",\"description\":\"Z\"}}",
+    "[17:22:33.086] RECV fd=3 | {\"id\":20,\"status\":\"ERROR\",\"error\":{\"code\":\"PERMISSION_DENIED\",\"message\":\"Your role cannot use this action.\"}}",
+    "PERMISSION_DENIED: Your role cannot use this action."
+   ],
+   "time": "17:22:33"
+  },
+  {
+   "scene": "Cảnh 4. Ghế đã đặt và lượt đặt bị từ chối cả lô (khoảng 1 phút)",
+   "terminal": "buyer_b",
+   "cmd": "./bin/client 127.0.0.1 43636",
+   "out": [
+    "[menu] Movie tickets | Guest"
+   ],
+   "time": "17:22:34"
+  },
+  {
+   "scene": "Cảnh 4. Ghế đã đặt và lượt đặt bị từ chối cả lô (khoảng 1 phút)",
+   "terminal": "buyer_b",
+   "cmd": "login buyer_b BuyerB1234",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:34.189] SEND fd=3 | {\"id\":1,\"action\":\"LOGIN\",\"data\":{\"username\":\"buyer_b\",\"password\":\"BuyerB1234\"}}",
+    "[17:22:34.190] RECV fd=3 | {\"id\":1,\"status\":\"OK\",\"data\":{\"user_id\":3,\"role\":\"BUYER\"}}",
+    "Logged in as BUYER (user #3).",
+    "[menu] Movie tickets | Buyer (user #3)"
+   ],
+   "time": "17:22:34"
+  },
+  {
+   "scene": "Cảnh 4. Ghế đã đặt và lượt đặt bị từ chối cả lô (khoảng 1 phút)",
+   "terminal": "buyer_b",
+   "cmd": "book 2 B1 A2",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #3)",
+    "[17:22:34.640] SEND fd=3 | {\"id\":2,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":2,\"seats\":[\"B1\",\"A2\"]}}",
+    "[17:22:34.641] RECV fd=3 | {\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}",
+    "SEAT_UNAVAILABLE: Seat A2 is already booked."
+   ],
+   "time": "17:22:35"
+  },
+  {
+   "scene": "Cảnh 4. Ghế đã đặt và lượt đặt bị từ chối cả lô (khoảng 1 phút)",
+   "terminal": "buyer_b",
+   "cmd": "seats 2",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #3)",
+    "[17:22:35.090] SEND fd=3 | {\"id\":3,\"action\":\"GET_SEATS\",\"data\":{\"showing_id\":2}}",
+    "[17:22:35.091] RECV fd=3 | {\"id\":3,\"status\":\"OK\",\"data\":{\"layout\":\"4x8\",\"booked\":[\"A1\",\"A2\"],\"showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "Theater #4, 2030-01-15 19:30",
+    "Screen",
+    " XX  XX  A3  A4  A5  A6  A7  A8 ",
+    " B1  B2  B3  B4  B5  B6  B7  B8 ",
+    " C1  C2  C3  C4  C5  C6  C7  C8 ",
+    " D1  D2  D3  D4  D5  D6  D7  D8 ",
+    "XX = booked. Choose available labels with the book command."
+   ],
+   "time": "17:22:35"
+  },
+  {
+   "scene": "Cảnh 4. Ghế đã đặt và lượt đặt bị từ chối cả lô (khoảng 1 phút)",
+   "terminal": "buyer_b",
+   "cmd": "book 2 B1",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #3)",
+    "[17:22:35.541] SEND fd=3 | {\"id\":4,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":2,\"seats\":[\"B1\"],\"expected_showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "[17:22:35.542] RECV fd=3 | {\"id\":4,\"status\":\"OK\",\"data\":{\"booking_id\":2}}",
+    "Booking #2 confirmed."
+   ],
+   "time": "17:22:35"
+  },
+  {
+   "scene": "Cảnh 4. Ghế đã đặt và lượt đặt bị từ chối cả lô (khoảng 1 phút)",
+   "terminal": "staff",
+   "cmd": "update-showing 2 starts_at=\"2030-01-15 20:00\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:35.991] SEND fd=3 | {\"id\":28,\"action\":\"UPDATE_SHOWING\",\"data\":{\"showing_id\":2,\"starts_at\":\"2030-01-15 20:00\"}}",
+    "[17:22:35.993] RECV fd=3 | {\"id\":28,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_HAS_BOOKINGS\",\"message\":\"A showing with bookings cannot be changed.\"}}",
+    "SHOWING_HAS_BOOKINGS: A showing with bookings cannot be changed."
+   ],
+   "time": "17:22:36"
+  },
+  {
+   "scene": "Cảnh 5. Hai Buyer tranh ghế cùng lúc (khoảng 1 phút)",
+   "terminal": "observer",
+   "cmd": "race() { printf 'login %s\\nbook 1 %s\\nexit\\n' \"$1\" \"$2\" | TICKET_TRACE=0 ./bin/client 127.0.0.1 43636 | grep -E 'Booking|SEAT'; }\nrace \"buyer_a BuyerA1234\" \"B1 B2\" & race \"buyer_b BuyerB1234\" \"B3 B2\" & wait",
+   "out": [
+    "Booking #3 confirmed.",
+    "SEAT_UNAVAILABLE: Seat B2 is already booked."
+   ],
+   "time": "17:22:36",
+   "exit": 0,
+   "seconds": 0.0
+  },
+  {
+   "scene": "Cảnh 5. Hai Buyer tranh ghế cùng lúc (khoảng 1 phút)",
+   "terminal": "buyer_a",
+   "cmd": "seats 1",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:36.450] SEND fd=3 | {\"id\":21,\"action\":\"GET_SEATS\",\"data\":{\"showing_id\":1}}",
+    "[17:22:36.451] RECV fd=3 | {\"id\":21,\"status\":\"OK\",\"data\":{\"layout\":\"6x10\",\"booked\":[\"B2\",\"B3\"],\"showing\":{\"theater_id\":1,\"starts_at\":\"2030-01-15 18:00\"}}}",
+    "Theater #1, 2030-01-15 18:00",
+    "Screen",
+    " A1  A2  A3  A4  A5  A6  A7  A8  A9  A10",
+    " B1  XX  XX  B4  B5  B6  B7  B8  B9  B10",
+    " C1  C2  C3  C4  C5  C6  C7  C8  C9  C10",
+    " D1  D2  D3  D4  D5  D6  D7  D8  D9  D10",
+    " E1  E2  E3  E4  E5  E6  E7  E8  E9  E10",
+    " F1  F2  F3  F4  F5  F6  F7  F8  F9  F10",
+    "XX = booked. Choose available labels with the book command."
+   ],
+   "time": "17:22:36"
+  },
+  {
+   "scene": "Cảnh 6. Sơ đồ ghế cũ sau khi Manager đổi lịch (khoảng 1 phút)",
+   "terminal": "buyer_a",
+   "cmd": "seats 3",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:36.902] SEND fd=3 | {\"id\":22,\"action\":\"GET_SEATS\",\"data\":{\"showing_id\":3}}",
+    "[17:22:36.903] RECV fd=3 | {\"id\":22,\"status\":\"OK\",\"data\":{\"layout\":\"6x10\",\"booked\":[],\"showing\":{\"theater_id\":1,\"starts_at\":\"2030-01-15 20:00\"}}}",
+    "Theater #1, 2030-01-15 20:00",
+    "Screen",
+    " A1  A2  A3  A4  A5  A6  A7  A8  A9  A10",
+    " B1  B2  B3  B4  B5  B6  B7  B8  B9  B10",
+    " C1  C2  C3  C4  C5  C6  C7  C8  C9  C10",
+    " D1  D2  D3  D4  D5  D6  D7  D8  D9  D10",
+    " E1  E2  E3  E4  E5  E6  E7  E8  E9  E10",
+    " F1  F2  F3  F4  F5  F6  F7  F8  F9  F10",
+    "XX = booked. Choose available labels with the book command."
+   ],
+   "time": "17:22:37"
+  },
+  {
+   "scene": "Cảnh 6. Sơ đồ ghế cũ sau khi Manager đổi lịch (khoảng 1 phút)",
+   "terminal": "staff",
+   "cmd": "update-showing 3 starts_at=\"2030-01-15 20:30\"",
+   "out": [
+    "[menu] Movie tickets | Sales manager (user #2)",
+    "[17:22:37.352] SEND fd=3 | {\"id\":29,\"action\":\"UPDATE_SHOWING\",\"data\":{\"showing_id\":3,\"starts_at\":\"2030-01-15 20:30\"}}",
+    "[17:22:37.353] RECV fd=3 | {\"id\":29,\"status\":\"OK\",\"data\":{\"showing\":{\"id\":3,\"theater_id\":1,\"starts_at\":\"2030-01-15 20:30\"}}}",
+    "Showing #3 updated to theater #1 at 2030-01-15 20:30."
+   ],
+   "time": "17:22:37"
+  },
+  {
+   "scene": "Cảnh 6. Sơ đồ ghế cũ sau khi Manager đổi lịch (khoảng 1 phút)",
+   "terminal": "buyer_a",
+   "cmd": "book 3 C1",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:37.802] SEND fd=3 | {\"id\":23,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":3,\"seats\":[\"C1\"],\"expected_showing\":{\"theater_id\":1,\"starts_at\":\"2030-01-15 20:00\"}}}",
+    "[17:22:37.803] RECV fd=3 | {\"id\":23,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_CHANGED\",\"message\":\"The showing changed. Open the seat map again before booking.\"}}",
+    "SHOWING_CHANGED: The showing changed. Open the seat map again before booking."
+   ],
+   "time": "17:22:38"
+  },
+  {
+   "scene": "Cảnh 6. Sơ đồ ghế cũ sau khi Manager đổi lịch (khoảng 1 phút)",
+   "terminal": "buyer_a",
+   "cmd": "seats 3",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:38.253] SEND fd=3 | {\"id\":24,\"action\":\"GET_SEATS\",\"data\":{\"showing_id\":3}}",
+    "[17:22:38.254] RECV fd=3 | {\"id\":24,\"status\":\"OK\",\"data\":{\"layout\":\"6x10\",\"booked\":[],\"showing\":{\"theater_id\":1,\"starts_at\":\"2030-01-15 20:30\"}}}",
+    "Theater #1, 2030-01-15 20:30",
+    "Screen",
+    " A1  A2  A3  A4  A5  A6  A7  A8  A9  A10",
+    " B1  B2  B3  B4  B5  B6  B7  B8  B9  B10",
+    " C1  C2  C3  C4  C5  C6  C7  C8  C9  C10",
+    " D1  D2  D3  D4  D5  D6  D7  D8  D9  D10",
+    " E1  E2  E3  E4  E5  E6  E7  E8  E9  E10",
+    " F1  F2  F3  F4  F5  F6  F7  F8  F9  F10",
+    "XX = booked. Choose available labels with the book command."
+   ],
+   "time": "17:22:38"
+  },
+  {
+   "scene": "Cảnh 6. Sơ đồ ghế cũ sau khi Manager đổi lịch (khoảng 1 phút)",
+   "terminal": "buyer_a",
+   "cmd": "book 3 C1",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:38.704] SEND fd=3 | {\"id\":25,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":3,\"seats\":[\"C1\"],\"expected_showing\":{\"theater_id\":1,\"starts_at\":\"2030-01-15 20:30\"}}}",
+    "[17:22:38.704] RECV fd=3 | {\"id\":25,\"status\":\"OK\",\"data\":{\"booking_id\":4}}",
+    "Booking #4 confirmed."
+   ],
+   "time": "17:22:39"
+  },
+  {
+   "scene": "Cảnh 7. Frame thô, TCP bị chia nhỏ và timeout (khoảng 1,5 phút)",
+   "terminal": "observer",
+   "cmd": "printf '{\"id\":1,\"action\":\"LOGOUT\",\"data\":{}}\\nkhong phai json\\n{\"id\":2,\"action\":\"FLY\",\"data\":{}}\\n' | nc -q 1 127.0.0.1 43636",
+   "out": [
+    "{\"id\":1,\"status\":\"ERROR\",\"error\":{\"code\":\"NOT_LOGGED_IN\",\"message\":\"Log in to use this action.\"}}",
+    "{\"id\":null,\"status\":\"ERROR\",\"error\":{\"code\":\"INVALID_REQUEST\",\"message\":\"Expected a JSON object with a positive id, action, and data object.\"}}",
+    "{\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"UNKNOWN_ACTION\",\"message\":\"Unknown action.\"}}"
+   ],
+   "time": "17:22:40",
+   "exit": 0,
+   "seconds": 1.0
+  },
+  {
+   "scene": "Cảnh 7. Frame thô, TCP bị chia nhỏ và timeout (khoảng 1,5 phút)",
+   "terminal": "observer",
+   "cmd": "exec 3<>/dev/tcp/127.0.0.1/43636\nprintf '{\"id\":7,\"action\":\"LOG' >&3; sleep 2; printf 'OUT\",\"data\":{}}\\n' >&3\nhead -n 1 <&3\nexec 3<&-",
+   "out": [
+    "{\"id\":7,\"status\":\"ERROR\",\"error\":{\"code\":\"NOT_LOGGED_IN\",\"message\":\"Log in to use this action.\"}}"
+   ],
+   "time": "17:22:42",
+   "exit": 0,
+   "seconds": 2.0
+  },
+  {
+   "scene": "Cảnh 7. Frame thô, TCP bị chia nhỏ và timeout (khoảng 1,5 phút)",
+   "terminal": "observer",
+   "cmd": "exec 3<>/dev/tcp/127.0.0.1/43636\nprintf '{\"id\":8,\"action\":\"GET_SEA' >&3\ntime cat <&3\nexec 3<&-",
+   "out": [
+    "real\t0m10.010s",
+    "user\t0m0.002s",
+    "sys\t0m0.000s"
+   ],
+   "time": "17:22:52",
+   "exit": 0,
+   "seconds": 10.0
+  },
+  {
+   "scene": "Cảnh 8. Log và dữ liệu bền vững (khoảng 1 phút)",
+   "terminal": "observer",
+   "cmd": "grep 'action=LOGIN' \"$demo_dir/data/server.log\" | head -n 3\ngrep -E 'SEAT_UNAVAILABLE|SHOWING_CHANGED|TIMEOUT' \"$demo_dir/data/server.log\"",
+   "out": [
+    "[2026-12-20 17:22:12] RECV fd=4 id=2 action=LOGIN user_id=0 data={\"username\":\"admin\",\"password\":\"<redacted>\"}",
+    "[2026-12-20 17:22:12] SEND fd=4 id=2 action=LOGIN status=OK code=- response={\"id\":2,\"status\":\"OK\",\"data\":{\"user_id\":1,\"role\":\"ADMIN\"}}",
+    "[2026-12-20 17:22:18] RECV fd=4 id=16 action=LOGIN user_id=0 data={\"username\":\"manager\",\"password\":\"<redacted>\"}",
+    "[2026-12-20 17:22:31] SEND fd=5 id=17 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":17,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}",
+    "[2026-12-20 17:22:34] SEND fd=6 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}",
+    "[2026-12-20 17:22:36] SEND fd=8 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat B2 is already booked.\"}}",
+    "[2026-12-20 17:22:37] SEND fd=5 id=23 action=BOOK_TICKETS status=ERROR code=SHOWING_CHANGED response={\"id\":23,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_CHANGED\",\"message\":\"The showing changed. Open the seat map again before booking.\"}}",
+    "[2026-12-20 17:22:52] TIMEOUT fd=8 incomplete request"
+   ],
+   "time": "17:22:52",
+   "exit": 0,
+   "seconds": 0.0
+  },
+  {
+   "scene": "Cảnh 8. Log và dữ liệu bền vững (khoảng 1 phút)",
+   "terminal": "observer",
+   "cmd": "python3 - \"$demo_dir/data\" <<'EOF'\nimport json, sys\nfrom pathlib import Path\ndata = Path(sys.argv[1])\nload = lambda name: json.loads((data / f\"{name}.json\").read_text(encoding=\"utf-8\"))\nfor booking in sorted(load(\"bookings\"), key=lambda b: (b[\"showing_id\"], b[\"id\"])):\n    print(booking[\"showing_id\"], \" \".join(booking[\"seats\"]), \"booking\", booking[\"id\"])\nfor movie in load(\"movies\"):\n    print(movie[\"id\"], movie[\"title\"], movie[\"duration\"], movie[\"description\"])\nfor user in load(\"users\"):\n    print(user[\"id\"], user[\"username\"], user[\"role\"], \"fields:\", \" \".join(sorted(user)))\nEOF",
+   "out": [
+    "1 B3 B2 booking 3",
+    "2 A1 A2 booking 1",
+    "2 B1 booking 2",
+    "3 C1 booking 4",
+    "1 Đại Dương 120 Chuyến đi biển.",
+    "2 Đêm Thành Phố 90 Một đêm trong thành phố.",
+    "1 admin ADMIN fields: id password role username",
+    "2 manager MANAGER fields: id password role username",
+    "3 buyer_b BUYER fields: id password role username",
+    "4 buyer_a BUYER fields: id password role username"
+   ],
+   "time": "17:22:52",
+   "exit": 0,
+   "seconds": 0.0
+  },
+  {
+   "scene": "Cảnh 8. Log và dữ liệu bền vững (khoảng 1 phút)",
+   "terminal": "server",
+   "cmd": "Ctrl+C, rồi: TICKET_FRAME_TIMEOUT=10 \"$project_root/bin/server\" 43636",
+   "out": [
+    "[2026-12-20 17:22:52] Ticket server listening on TCP port 43636"
+   ],
+   "time": "17:22:52"
+  },
+  {
+   "scene": "Cảnh 8. Log và dữ liệu bền vững (khoảng 1 phút)",
+   "terminal": "buyer_a_new",
+   "cmd": "./bin/client 127.0.0.1 43636",
+   "out": [
+    "[menu] Movie tickets | Guest"
+   ],
+   "time": "17:22:53"
+  },
+  {
+   "scene": "Cảnh 8. Log và dữ liệu bền vững (khoảng 1 phút)",
+   "terminal": "buyer_a_new",
+   "cmd": "login buyer_a BuyerA1234",
+   "out": [
+    "[menu] Movie tickets | Guest",
+    "[17:22:53.097] SEND fd=3 | {\"id\":1,\"action\":\"LOGIN\",\"data\":{\"username\":\"buyer_a\",\"password\":\"BuyerA1234\"}}",
+    "[17:22:53.099] RECV fd=3 | {\"id\":1,\"status\":\"OK\",\"data\":{\"user_id\":4,\"role\":\"BUYER\"}}",
+    "Logged in as BUYER (user #4).",
+    "[menu] Movie tickets | Buyer (user #4)"
+   ],
+   "time": "17:22:53"
+  },
+  {
+   "scene": "Cảnh 8. Log và dữ liệu bền vững (khoảng 1 phút)",
+   "terminal": "buyer_a_new",
+   "cmd": "seats 2",
+   "out": [
+    "[menu] Movie tickets | Buyer (user #4)",
+    "[17:22:53.548] SEND fd=3 | {\"id\":2,\"action\":\"GET_SEATS\",\"data\":{\"showing_id\":2}}",
+    "[17:22:53.549] RECV fd=3 | {\"id\":2,\"status\":\"OK\",\"data\":{\"layout\":\"4x8\",\"booked\":[\"A1\",\"A2\",\"B1\"],\"showing\":{\"theater_id\":4,\"starts_at\":\"2030-01-15 19:30\"}}}",
+    "Theater #4, 2030-01-15 19:30",
+    "Screen",
+    " XX  XX  A3  A4  A5  A6  A7  A8 ",
+    " XX  B2  B3  B4  B5  B6  B7  B8 ",
+    " C1  C2  C3  C4  C5  C6  C7  C8 ",
+    " D1  D2  D3  D4  D5  D6  D7  D8 ",
+    "XX = booked. Choose available labels with the book command."
+   ],
+   "time": "17:22:53"
+  },
+  {
+   "scene": "Cảnh 9 (tùy chọn). Chạy ca kiểm thử tự động",
+   "terminal": "observer",
+   "cmd": "TICKET_TEST_BIN=\"$PWD/bin\" python3 tests/ticket_booking_test.py \\\n  BookingTests.test_33_concurrent_overlapping_and_disjoint_bookings \\\n  BookingTests.test_51_concurrent_batches_leave_only_the_winning_seats \\\n  NetworkTests.test_59_server_keeps_accepting_after_running_out_of_descriptors \\\n  NetworkTests.test_60_read_timeouts_close_idle_and_incomplete_requests",
+   "out": [
+    "test_33_concurrent_overlapping_and_disjoint_bookings (__main__.BookingTests.test_33_concurrent_overlapping_and_disjoint_bookings) ... ok",
+    "test_51_concurrent_batches_leave_only_the_winning_seats (__main__.BookingTests.test_51_concurrent_batches_leave_only_the_winning_seats) ... ok",
+    "test_59_server_keeps_accepting_after_running_out_of_descriptors (__main__.NetworkTests.test_59_server_keeps_accepting_after_running_out_of_descriptors) ... ok",
+    "test_60_read_timeouts_close_idle_and_incomplete_requests (__main__.NetworkTests.test_60_read_timeouts_close_idle_and_incomplete_requests) ... ok",
+    "----------------------------------------------------------------------",
+    "Ran 4 tests in 3.689s",
+    "OK"
+   ],
+   "time": "17:22:57",
+   "exit": 0,
+   "seconds": 3.8
+  }
+ ],
+ "demo_dir": "/tmp/it4062-ticket.RNRlQg",
+ "server_pid": 891,
+ "started": 1797787331.2813175
+}

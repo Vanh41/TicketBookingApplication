@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CINELINE · Admin · mockup</title>
+<link rel="stylesheet" href="cineline.css">
+<style>
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 24px; }
+.card { border: 1px solid var(--rule); background: var(--paper); }
+.card .ch { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--hair); }
+.card .ch b { font: 700 13px var(--mono); letter-spacing: .1em; }
+.card .cb { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--rule); }
+.seg span { height: 36px; display: grid; place-items: center; font: 700 11px var(--mono); letter-spacing: .08em; border-right: 1px solid var(--hair); color: var(--ink-soft); }
+.seg span:last-child { border-right: 0; }
+.seg span.on { background: var(--ink); color: var(--paper); }
+.seg span.blue { background: var(--blue); color: var(--on-blue); }
+.end { display: flex; justify-content: space-between; align-items: center; }
+.ledger { margin-top: 24px; }
+.ledger .hd, .ledger .r { display: grid; grid-template-columns: 70px 1fr 130px 1.5fr 120px; align-items: center; }
+.ledger .hd { padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.ledger .r { height: 50px; border-bottom: 1px solid var(--hair); font-size: 14px; }
+.ledger .r .id { font: 700 14px var(--mono); }
+.ledger .r .src { font: 11px var(--mono); color: var(--ink-soft); }
+.ledger .r .me { font: 700 10px var(--mono); color: var(--blue); letter-spacing: .1em; }
+.ledger .r.guard { background: transparent; }
+.ledger .note { font: 11px var(--mono); color: var(--ink-soft); margin-top: 12px; display: flex; justify-content: space-between; }
+.ledger .note b { color: var(--ink); }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="main">
+    <section class="left">
+      <div class="title-row" style="margin-top:0">
+        <div>
+          <div class="eyebrow">ADMIN · ACCOUNTS</div>
+          <h1 class="display md" style="margin-top:8px">Accounts &amp; roles</h1>
+        </div>
+        <div class="meta">Roles are re-read from the database on <b>every request</b>,<br>so a change applies to that user's next frame.</div>
+      </div>
+
+      <div class="notice" style="margin-top:20px"><span class="code">PERMISSION_DENIED</span><span class="grow">At least one admin account must remain.</span><span class="ref">id 6</span></div>
+
+      <div class="cols">
+        <div class="card">
+          <div class="ch"><b>CREATE ACCOUNT</b><span class="lab">CREATE_USER</span></div>
+          <div class="cb">
+            <div class="field"><span class="lab">Username</span><div class="input">buyer_b</div></div>
+            <div class="field"><span class="lab">Password</span><div class="input">••••••••••<span class="ph" style="font-size:11px">hashed on server</span></div></div>
+            <div class="seg"><span class="on">BUYER</span><span>MANAGER</span><span>ADMIN</span></div>
+            <div class="end"><span class="lab" style="color:var(--green)">✓ created user #3</span><button class="btn ink">CREATE</button></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="ch"><b>CHANGE ROLE</b><span class="lab">SET_ROLE</span></div>
+          <div class="cb">
+            <div class="field"><span class="lab">User id</span><div class="input focus"><span>1<span class="caret"></span></span><span class="ph" style="font-size:11px">admin · you</span></div></div>
+            <div class="field"><span class="lab">New role</span><div class="seg"><span class="on">BUYER</span><span>MANAGER</span><span>ADMIN</span></div></div>
+            <div class="end"><span class="lab" style="color:var(--red)">✕ last admin is protected</span><button class="stamp" style="font-size:18px;padding:9px 16px">APPLY ROLE<small>SET_ROLE · <span id="rsize"></span> B</small></button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ledger">
+        <div class="hd lab"><span>Id</span><span>Username</span><span>Role</span><span>Seen in</span><span></span></div>
+        <div class="r guard"><span class="id">#1</span><span>admin</span><span><span class="role ADMIN">ADMIN</span></span><span class="src">LOGIN no.01 · SET_ROLE no.06 refused</span><span class="me">YOU · LAST ADMIN</span></div>
+        <div class="r"><span class="id">#2</span><span>manager</span><span><span class="role MANAGER">MANAGER</span></span><span class="src">CREATE_USER no.02 → SET_ROLE no.03</span><span></span></div>
+        <div class="r"><span class="id">#3</span><span>buyer_b</span><span><span class="role">BUYER</span></span><span class="src">CREATE_USER no.04</span><span></span></div>
+        <div class="note"><span>The protocol has no list-users action, so this ledger shows accounts seen in <b>this session's replies</b>.</span><span>SET_ROLE 999 → NOT_FOUND</span></div>
+      </div>
+    </section>
+    <aside class="right" id="inspector"></aside>
+  </div>
+</div>
+<script src="shell.js"></script>
+<script>
+renderShell({ screen: "05 ADMIN ACCOUNTS", role: "ADMIN", user: "admin", connected: "00:03:09", lastRtt: "0.4 ms" });
+const refuse = { id: 6, action: "SET_ROLE", data: { user_id: 1, new_role: "BUYER" } };
+document.getElementById("rsize").textContent = frameSize(refuse);
+renderInspector(document.getElementById("inspector"), {
+  idle: "29:58", port: 51807, fd: 4,
+  earlier: [
+    { rtt: 60, req: { id: 1, action: "LOGIN", data: { username: "admin", password: "Admin1234" } },
+      res: { id: 1, status: "OK", data: { user_id: 1, role: "ADMIN" } } },
+    { rtt: 61, req: { id: 2, action: "CREATE_USER", data: { username: "manager", password: "Manager1234", role: "BUYER" } },
+      res: { id: 2, status: "OK", data: { user_id: 2 } } },
+    { rtt: 0.4, req: { id: 3, action: "SET_ROLE", data: { user_id: 2, new_role: "MANAGER" } },
+      res: { id: 3, status: "OK", data: { user_id: 2, role: "MANAGER" } } }
+  ],
+  frames: [
+    { t: ["19:05:36.802", "19:05:36.863"], rtt: 61, okLabel: "OK · user_id 3", note: "PBKDF2 on create",
+      req: { id: 4, action: "CREATE_USER", data: { username: "buyer_b", password: "BuyerB1234", role: "BUYER" } },
+      res: { id: 4, status: "OK", data: { user_id: 3 } } },
+    { t: ["19:05:44.152", "19:05:44.153"], rtt: 0.4,
+      req: { id: 5, action: "SET_ROLE", data: { user_id: 999, new_role: "BUYER" } },
+      res: { id: 5, status: "ERROR", error: { code: "NOT_FOUND", message: "User not found." } } },
+    { t: ["19:05:51.503", "19:05:51.504"], rtt: 0.4, note: "last admin", on: true,
+      req: refuse,
+      res: { id: 6, status: "ERROR", error: { code: "PERMISSION_DENIED", message: "At least one admin account must remain." } } }
+  ]
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CINELINE · Browse · mockup</title>
+<link rel="stylesheet" href="cineline.css">
+<style>
+.search { display: grid; grid-template-columns: 1fr auto; gap: 10px; margin-top: 18px; }
+.search .input { height: 48px; font-size: 15px; }
+.filters { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.movies { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; }
+.movie { border: 1px solid var(--rule); display: grid; grid-template-columns: 112px 1fr; height: 112px; background: var(--paper); }
+.movie.hit { border: 1.5px solid var(--blue); }
+.art { position: relative; overflow: hidden; background: var(--paper-2); border-right: 1px solid var(--hair); }
+.art .a1 { position: absolute; width: 96px; height: 96px; border-radius: 50%; background: var(--blue); left: 24px; top: 30px; }
+.art .a2 { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: var(--yellow); mix-blend-mode: multiply; }
+.art .b1 { position: absolute; width: 64px; height: 64px; background: var(--red); left: 14px; top: 16px; transform: rotate(10deg); }
+.art .b2 { position: absolute; width: 70px; height: 70px; border-radius: 50%; border: 10px solid var(--ink); right: -18px; bottom: -18px; }
+.movie .info { padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; }
+.movie h3 { font: 700 26px/1 var(--display); }
+.movie .g { font: 12px var(--mono); color: var(--ink-soft); }
+.movie .d { font-size: 13px; color: var(--ink-soft); }
+.movie .tag { font: 700 10px var(--mono); letter-spacing: .1em; color: var(--blue); }
+.prog { margin-top: 24px; }
+.prog .hd { display: grid; grid-template-columns: 112px 1fr 220px 70px 110px; padding: 0 0 8px; border-bottom: 1px solid var(--rule); }
+.row { display: grid; grid-template-columns: 112px 1fr 220px 70px 110px; align-items: center; height: 62px; border-bottom: 1px solid var(--hair); }
+.row .time { font: 700 30px var(--display); letter-spacing: -.01em; }
+.row .time small { display: block; font: 10.5px var(--mono); color: var(--ink-soft); letter-spacing: 0; margin-top: 1px; }
+.row .film b { font-size: 16px; font-weight: 600; }
+.row .film span { display: block; font: 11.5px var(--mono); color: var(--ink-soft); margin-top: 2px; }
+.row .where { font-size: 13.5px; }
+.row .where span { display: block; font: 11px var(--mono); color: var(--ink-soft); }
+.row .lay { font: 12px var(--mono); color: var(--ink-soft); }
+.row .go { justify-self: end; height: 34px; font-size: 11px; }
+.row.pick { background: rgba(37,70,160,.05); }
+.row.pick .go { background: var(--blue); color: var(--on-blue); border-color: var(--blue); }
+.foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font: 11px var(--mono); color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="main">
+    <section class="left">
+      <div class="title-row" style="margin-top:0">
+        <div>
+          <div class="eyebrow">BROWSE · WED 15 JAN 2030</div>
+          <h1 class="display md" style="margin-top:8px">Tonight's programme</h1>
+        </div>
+        <div class="meta">Signed in as <b>buyer_a</b><br><span class="when">4 SHOWINGS · 2 FILMS · 2 CITIES</span></div>
+      </div>
+
+      <div class="search">
+        <div class="input focus"><span>ocean<span class="caret"></span></span><span class="ph" style="font-size:11px">SEARCH_MOVIES · case-insensitive</span></div>
+        <button class="btn ink">SEARCH</button>
+      </div>
+      <div class="filters">
+        <span class="chip on">date <b>2030-01-15</b> <span class="x">×</span></span>
+        <span class="chip add">+ genre</span>
+        <span class="chip add">+ location</span>
+        <span class="chip add">+ time HH:MM</span>
+      </div>
+
+      <div class="movies">
+        <div class="movie hit">
+          <div class="art"><div class="a1"></div><div class="a2"></div></div>
+          <div class="info"><div class="tag">MATCHES "ocean" · #1</div><h3>Ocean Drift</h3><div class="g">Adventure · 120 min</div></div>
+        </div>
+        <div class="movie">
+          <div class="art"><div class="b1"></div><div class="b2"></div></div>
+          <div class="info"><div class="tag" style="color:var(--ink-soft)">#2</div><h3>City Nights</h3><div class="g">Drama · 90 min</div></div>
+        </div>
+      </div>
+
+      <div class="prog">
+        <div class="hd lab"><span>Starts</span><span>Film</span><span>Cinema · room</span><span>Seats</span><span></span></div>
+        <div class="row"><div class="time">18:00<small>ends 20:00</small></div><div class="film"><b>Ocean Drift</b><span>showing #1 · Adventure</span></div><div class="where">Cinema Hanoi · Room 1<span>Hanoi</span></div><div class="lay">6×10</div><button class="btn go">SEATS →</button></div>
+        <div class="row pick"><div class="time">19:30<small>ends 21:30</small></div><div class="film"><b>Ocean Drift</b><span>showing #2 · Adventure</span></div><div class="where">Cinema Da Nang · Room 2<span>Da Nang</span></div><div class="lay">4×8</div><button class="btn go">SEATS →</button></div>
+        <div class="row"><div class="time">19:30<small>ends 21:00</small></div><div class="film"><b>City Nights</b><span>showing #4 · Drama</span></div><div class="where">Cinema Hanoi · Room 2<span>Hanoi</span></div><div class="lay">5×8</div><button class="btn go">SEATS →</button></div>
+        <div class="row"><div class="time">20:00<small>ends 22:00</small></div><div class="film"><b>Ocean Drift</b><span>showing #3 · Adventure</span></div><div class="where">Cinema Hanoi · Room 1<span>Hanoi</span></div><div class="lay">6×10</div><button class="btn go">SEATS →</button></div>
+      </div>
+      <div class="foot"><span>Sorted by start time on the client · server pages by id with after_id</span><span>no next_after_id · end of list</span></div>
+    </section>
+    <aside class="right" id="inspector"></aside>
+  </div>
+</div>
+<script src="shell.js"></script>
+<script>
+renderShell({ screen: "02 BROWSE", role: "BUYER", user: "buyer_a", connected: "00:04:12", lastRtt: "0.6 ms" });
+const sh = (id, movie_id, title, genre, cinema, theater, location, starts_at) => ({ id, movie_id, title, genre, cinema, theater, location, starts_at });
+renderInspector(document.getElementById("inspector"), {
+  idle: "29:57", port: 51822, fd: 5, rawDir: "↓",
+  earlier: [
+    { rtt: 61, req: { id: 3, action: "LOGIN", data: { username: "buyer_a", password: "BuyerA123" } },
+      res: { id: 3, status: "ERROR", error: { code: "INVALID_CREDENTIALS", message: "Invalid username or password." } } },
+    { rtt: 60, req: { id: 4, action: "LOGIN", data: { username: "buyer_a", password: "BuyerA1234" } },
+      res: { id: 4, status: "OK", data: { user_id: 4, role: "BUYER" } } }
+  ],
+  frames: [
+    { t: ["19:15:40.102", "19:15:40.103"], rtt: 0.5, okLabel: "OK · 1 movie",
+      req: { id: 5, action: "SEARCH_MOVIES", data: { title: "ocean" } },
+      res: { id: 5, status: "OK", data: { movies: [{ id: 1, title: "Ocean Drift", genre: "Adventure", duration: 120 }] } } },
+    { t: ["19:15:46.388", "19:15:46.389"], rtt: 0.6, okLabel: "OK · 4 showings", note: "last page, no next_after_id", on: true,
+      req: { id: 6, action: "BROWSE_MOVIES", data: { date: "2030-01-15" } },
+      res: { id: 6, status: "OK", data: { showings: [
+        sh(1, 1, "Ocean Drift", "Adventure", "Cinema Hanoi", "Room 1", "Hanoi", "2030-01-15 18:00"),
+        sh(2, 1, "Ocean Drift", "Adventure", "Cinema Da Nang", "Room 2", "Da Nang", "2030-01-15 19:30"),
+        sh(3, 1, "Ocean Drift", "Adventure", "Cinema Hanoi", "Room 1", "Hanoi", "2030-01-15 20:00"),
+        sh(4, 2, "City Nights", "Drama", "Cinema Hanoi", "Room 2", "Hanoi", "2030-01-15 19:30") ] } } }
+  ]
+});
+</script>
+</body>
+</html>

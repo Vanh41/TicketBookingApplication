@@ -1,0 +1,16 @@
+login buyer_b BuyerB1234
+Connecting to 127.0.0.1:43636 ...
+✓ Connected to server successfully!
+═══════════════════════════════════════
+
+Movie tickets. Type help to see commands.
+tickets> [04:55:14.134] SEND fd=3 | {"id":1,"action":"LOGIN","data":{"username":"buyer_b","password":"BuyerB1234"}}
+[04:55:14.193] RECV fd=3 | {"id":1,"status":"OK","data":{"user_id":3,"role":"BUYER"}}
+Logged in as BUYER (user #3).
+tickets> book 2 C2
+[04:55:14.629] SEND fd=3 | {"id":2,"action":"BOOK_TICKETS","data":{"showing_id":2,"seats":["C2"]}}
+[04:55:14.630] RECV fd=3 | {"id":2,"status":"OK","data":{"booking_id":5}}
+Booking #5 confirmed.
+tickets> exit
+
+Connection closed. Goodbye!

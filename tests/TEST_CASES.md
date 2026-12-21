@@ -35,17 +35,17 @@ python3 tests/ticket_booking_test.py BookingTests.test_33_concurrent_overlapping
 
 ## Kế hoạch kiểm thử
 
-Phạm vi gồm 14 action hiện có, các thao tác CLI tương ứng, lưu trữ bằng tệp JSON và vòng đời kết nối. Giữ ghế có thời hạn, thanh toán, hủy vé, TLS và đo tải trên mạng thật nằm ngoài đợt này. Ca 50 ghi nhận hành vi hiện tại khi client đóng kết nối sau khi gửi đủ request mà chưa đọc response.
+Phạm vi gồm 17 action hiện có, các thao tác CLI tương ứng, lưu trữ bằng tệp JSON và vòng đời kết nối. Giữ ghế có thời hạn, thanh toán, hủy vé, TLS và đo tải trên mạng thật nằm ngoài đợt này. Ca 50 ghi nhận hành vi hiện tại khi client đóng kết nối sau khi gửi đủ request mà chưa đọc response.
 
 | Bước | Việc thực hiện | Tiêu chí đạt |
 | --- | --- | --- |
 | 1. Build sạch | Build client và server với `-Wall -Wextra -Werror` trong thư mục binary riêng. Dùng môi trường UTF-8, cơ sở dữ liệu và cổng riêng cho từng ca. | Build thành công và kết quả độc lập với binary cũ và dữ liệu demo. |
 | 2. Mạng và log | Ca 01–06, 48, 58–60. Kiểm tra phân mảnh TCP, nhiều frame liên tiếp, UTF-8 đúng và sai, ID, giới hạn byte, log hai chiều, hết file descriptor và thời hạn đọc. | Phản hồi đúng ID hoặc `null` theo tình huống. Server tiếp tục nhận frame hợp lệ sau lỗi và tiếp tục nhận kết nối sau khi `accept()` lỗi. Log che mật khẩu. |
-| 3. Tài khoản và quyền | Ca 07–14, 45. Thử 14 action với Guest, Buyer, Manager và Admin. Kiểm tra biên dữ liệu, chuyển trạng thái phiên và tác vụ tài khoản đồng thời. | Mọi vai trò nhận đúng quyền, trạng thái phiên, mã lỗi và kết quả lưu trữ. |
+| 3. Tài khoản và quyền | Ca 07–14, 45. Thử 17 action với Guest, Buyer, Manager và Admin. Kiểm tra biên dữ liệu, chuyển trạng thái phiên và tác vụ tài khoản đồng thời. | Mọi vai trò nhận đúng quyền, trạng thái phiên, mã lỗi và kết quả lưu trữ. |
 | 4. Danh mục và lịch | Ca 15–28. Kiểm tra thêm phim, lọc tiếng Việt, phân trang, lịch chồng qua nửa đêm, tạo nhiều suất và sửa suất. | Kết quả phân trang đầy đủ, đúng thứ tự. Lịch hợp lệ được lưu, batch lỗi không để lại suất tạo dở. |
 | 5. Ghế, đồng thời và lưu trữ | Ca 29–37, 44, 49–52, 55, 57. Kiểm tra hết ghế, tranh ghế, kết nối đóng, khởi động lại, lỗi ghi, tiến trình khác giữ khóa dữ liệu và giới hạn ID. | Phản hồi khớp dữ liệu trong các tệp JSON. Mỗi ghế có tối đa một lượt đặt trong suất. Lượt thất bại không để lại bản ghi dở. |
 | 6. CLI và demo | Ca 38–43, 46–47, 53–54, 56. Dùng binary thật cho ba vai trò và peer thử cục bộ để kiểm tra payload phản hồi. Đổi tài khoản trên cùng socket. | CLI chỉ hiển thị thành công khi payload phù hợp với action. Tài khoản mới sử dụng sơ đồ ghế của phiên hiện tại. |
-| 7. Kiểm tra bổ sung | Chạy cả suite với AddressSanitizer và UndefinedBehaviorSanitizer trên Linux. Lặp 5 vòng các ca đồng thời 13, 14, 28, 33, 35 và 51. | Hai bản build đạt 60/60. Sáu ca đồng thời đạt ở mỗi vòng. |
+| 7. Kiểm tra bổ sung | Chạy cả suite với AddressSanitizer và UndefinedBehaviorSanitizer trên Linux. Lặp 5 vòng các ca đồng thời 13, 14, 28, 33, 35 và 51. | Hai bản build đạt 62/62. Sáu ca đồng thời đạt ở mỗi vòng kiểm tra lặp. |
 
 Khi có lỗi, chạy riêng ca thất bại với dữ liệu sạch, đối chiếu response, log và các tệp JSON trong `data/`. Chạy lại toàn bộ suite sau khi sửa.
 
@@ -60,6 +60,8 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 \
 ```
 
 ### Kết quả chạy trên WSL Ubuntu
+
+Lượt xác nhận ngày 21/12/2026 đạt 62/62 ca ở bản build thường và 62/62 ở bản ASan/UBSan. Xem [kết quả và script demo](../docs/DEFENSE_GUIDE.md#kết-quả-chuẩn-bị-và-điểm-cần-thống-nhất-trên-slide). Bảng bên dưới giữ số liệu lần chạy ngày 14/12/2026.
 
 Môi trường thử dùng GCC 15.2.0, Python 3.14.4, json-c 0.18. json-c 0.18 từ chối byte UTF-8 thô ở chế độ strict, nên server chuyển UTF-8 trong chuỗi thành escape `\u` trước khi parse, cả với request lẫn với tệp dữ liệu. Client và server kết nối qua TCP IPv4 trên localhost. Đợt rà soát độc lập đã tái hiện lỗi xác nhận thành công với dữ liệu phản hồi thiếu, cache sơ đồ ghế giữa hai tài khoản và ID được cấp vượt phạm vi giao thức. Các ca 53, 54, 56 và 57 kiểm tra các bản sửa tương ứng.
 
@@ -189,7 +191,7 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 37 | Thêm dữ liệu, đăng ký, đặt ghế rồi khởi động lại server và đăng nhập lại. | Phiên cũ hết hiệu lực, tài khoản, phim, suất, mã và ghế đã đặt vẫn còn. |
 | 44 | Đặt đủ 32 ghế của một suất ở phòng 4×8, thử đặt thêm A1 và mở lại bằng CLI. | GET_SEATS trả đủ 32 ghế đã đặt. BOOK_TICKETS trả `SEAT_UNAVAILABLE`. CLI hiển thị toàn `XX` và báo hết ghế. |
 | 49 | Gửi request đặt hai ghế thiếu LF rồi đóng chiều gửi. Xem ghế từ client khác. | Server đóng kết nối còn dang dở. Database không có booking và hai ghế vẫn trống. |
-| 50 | Gửi trọn request đặt hai ghế rồi đóng kết nối trước khi đọc phản hồi. Kết nối lại và gửi lại cùng ID. | Lượt đặt gốc vẫn tồn tại. Lần gửi lại nhận `SEAT_UNAVAILABLE` và SQLite giữ đúng một booking cùng hai ghế. |
+| 50 | Gửi trọn request đặt hai ghế rồi đóng kết nối trước khi đọc phản hồi. Kết nối lại và gửi lại cùng ID. | Lượt đặt gốc vẫn tồn tại. Lần gửi lại nhận `SEAT_UNAVAILABLE` và `bookings.json` giữ đúng một booking cùng hai ghế. |
 | 51 | Tám Buyer cùng yêu cầu ghế A1 và mỗi Buyer chọn thêm một ghế riêng. | Một lượt thành công và bảy lượt nhận `SEAT_UNAVAILABLE`. `bookings.json` chỉ có hai ghế thuộc lượt thắng. |
 | 52 | Tạo phòng đạt giới hạn schema 26×20 trong cơ sở dữ liệu thử. Kiểm tra nhãn ghế bằng CLI. Đặt hết ghế theo từng lượt 10 ghế rồi lấy sơ đồ qua TCP. | CLI in đủ nhãn từ A1 đến Z20. `GET_SEATS` trả đủ 520 ghế trong một frame hợp lệ. Có 52 booking và đặt lại ghế cuối nhận `SEAT_UNAVAILABLE`. |
 | 55 | Một tiến trình khác giữ `data/.tickets.lock` khi Buyer đặt hai ghế, rồi nhả khóa sau 0,5 giây. | Lượt đặt chờ trong lúc khóa bị giữ và chưa ghi gì vào `bookings.json`. Sau khi khóa được nhả, lượt đặt thành công và ghi đúng booking cùng hai ghế. |

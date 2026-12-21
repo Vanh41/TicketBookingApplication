@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CINELINE · Schedule · mockup</title>
+<link rel="stylesheet" href="cineline.css">
+<style>
+.tl { margin-top: 22px; border-top: 1px solid var(--rule); }
+.tl .axis { display: grid; grid-template-columns: 196px 1fr; height: 30px; border-bottom: 1px solid var(--hair); }
+.ticks { position: relative; }
+.ticks span { position: absolute; top: 9px; transform: translateX(-50%); font: 10.5px var(--mono); color: var(--ink-soft); }
+.lane { display: grid; grid-template-columns: 196px 1fr; height: 66px;
+}
+.lane.tall { height: 104px; }
+.lane.tall .blk { top: 10px; bottom: 50px; }
+.lane.tall .blk.ghost { top: 60px; bottom: 8px; }
+.lane { border-bottom: 1px solid var(--hair); }
+.lane .name { display: flex; flex-direction: column; justify-content: center; padding-right: 12px; }
+.lane .name b { font-size: 14px; font-weight: 600; }
+.lane .name span { font: 10.5px var(--mono); color: var(--ink-soft); margin-top: 2px; }
+.track { position: relative; background:
+  repeating-linear-gradient(90deg, var(--hair) 0 1px, transparent 1px calc(100% / 12)); }
+.blk { position: absolute; top: 12px; bottom: 12px; border: 1px solid var(--rule); background: var(--paper); padding: 6px 9px; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.blk b { font: 700 13px var(--display); white-space: nowrap; }
+.blk span { font: 10px var(--mono); color: var(--ink-soft); white-space: nowrap; }
+.blk.blue { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+.blk.blue span { color: rgba(243,238,227,.75); }
+.blk.lock { background: var(--paper-3); border-color: transparent; }
+.blk.ghost { background: rgba(192,65,46,.07); border: 1.5px dashed var(--red); color: var(--red); z-index: 2; flex-direction: row; align-items: center; gap: 12px; justify-content: flex-start; }
+.blk.ghost span { color: var(--red); font-weight: 700; }
+.edge { position: absolute; top: 4px; bottom: 4px; width: 0; border-left: 1px solid var(--green); z-index: 3; }
+.edge::after { content: "20:00 back-to-back"; position: absolute; top: -2px; left: 5px; font: 700 8.5px var(--mono); color: var(--green); white-space: nowrap; background: var(--paper); padding: 0 3px; }
+.cols { display: grid; grid-template-columns: 1.25fr 1fr; gap: 22px; margin-top: 22px; }
+.card { border: 1px solid var(--rule); background: var(--paper); }
+.card .ch { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--hair); }
+.card .ch b { font: 700 13px var(--mono); letter-spacing: .1em; }
+.card .cb { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.slot { display: grid; grid-template-columns: 26px 1fr 1fr 130px; gap: 8px; align-items: center; font: 12px var(--mono); }
+.slot .input { height: 34px; font-size: 12px; }
+.slot .st { font: 700 10px var(--mono); letter-spacing: .06em; }
+.slot.bad .input { border-color: var(--red); }
+.slot.bad .st { color: var(--red); }
+.slot .st.ok { color: var(--green); }
+.cnt { display: flex; align-items: center; gap: 8px; font: 10.5px var(--mono); color: var(--ink-soft); }
+.cnt .track2 { flex: 1; height: 5px; background: var(--hair); position: relative; }
+.cnt .track2 i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blue); }
+.two { display: grid; grid-template-columns: 1fr 90px; gap: 8px; }
+.input.sm { height: 34px; font-size: 12px; }
+.input.area { height: 52px; align-items: flex-start; padding-top: 8px; font-size: 12px; }
+.row-end { display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="main">
+    <section class="left">
+      <div class="title-row" style="margin-top:0">
+        <div>
+          <div class="eyebrow">SCHEDULE · WED 15 JAN 2030</div>
+          <h1 class="display md" style="margin-top:8px">Rooms &amp; showtimes</h1>
+        </div>
+        <div class="meta">Overlap is checked per room using film length<br><span class="when">4 ROOMS · 4 SHOWINGS · 1 LOCKED</span></div>
+      </div>
+
+      <div class="tl">
+        <div class="axis"><span class="lab" style="align-self:center">Room</span><div class="ticks" id="ticks"></div></div>
+        <div class="lane tall"><div class="name"><b>Cinema Hanoi · Room 1</b><span>#1 · Hanoi · 6×10</span><span style="color:var(--red)">↳ rejected request</span></div>
+          <div class="track" id="l1"></div></div>
+        <div class="lane"><div class="name"><b>Cinema Hanoi · Room 2</b><span>#2 · Hanoi · 5×8</span></div>
+          <div class="track" id="l2"></div></div>
+        <div class="lane"><div class="name"><b>Cinema Da Nang · Room 1</b><span>#3 · Da Nang · 6×10</span></div>
+          <div class="track" id="l3"></div></div>
+        <div class="lane"><div class="name"><b>Cinema Da Nang · Room 2</b><span>#4 · Da Nang · 4×8</span></div>
+          <div class="track" id="l4"></div></div>
+      </div>
+
+      <div class="cols">
+        <div class="card">
+          <div class="ch"><b>PUBLISH SHOWINGS</b><span class="lab">one transaction · all or nothing</span></div>
+          <div class="cb">
+            <div class="two"><div class="input sm">Ocean Drift · Adventure</div><div class="input sm">120 min</div></div>
+            <div class="slot bad"><span class="lab">01</span><div class="input">Room 1 · Hanoi</div><div class="input">2030-01-15 19:59</div><span class="st">SHOWING_CONFLICT<br>overlaps #1 until 20:00</span></div>
+            <div class="row-end"><span class="chip add">+ add slot</span><button class="stamp" style="font-size:18px;padding:9px 16px">PUBLISH 1 SLOT<small>ADD_SHOWING · <span id="pubsize"></span> B</small></button></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="ch"><b>ADD MOVIE</b><span class="lab">movie #2 created</span></div>
+          <div class="cb">
+            <div class="two"><div class="input sm">City Nights</div><div class="input sm">90 min</div></div>
+            <div class="input sm">Drama</div>
+            <div class="input area">One night in the city.</div>
+            <div class="cnt"><span>frame</span><div class="track2"><i id="mvbar"></i></div><span id="mvsize"></span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <aside class="right" id="inspector"></aside>
+  </div>
+</div>
+<script src="shell.js"></script>
+<script>
+renderShell({ screen: "04 MANAGER SCHEDULE", role: "MANAGER", user: "manager", connected: "00:06:27", lastRtt: "0.6 ms" });
+const START = 17 * 60, SPAN = 6 * 60, pos = m => (m - START) / SPAN * 100 + "%";
+const hm = s => +s.slice(0, 2) * 60 + +s.slice(3);
+document.getElementById("ticks").innerHTML = [17, 18, 19, 20, 21, 22, 23].map(h => `<span style="left:${pos(h * 60)}">${h}:00</span>`).join("");
+const block = (lane, start, dur, cls, title, sub) => document.getElementById(lane).insertAdjacentHTML("beforeend",
+  `<div class="blk ${cls}" style="left:${pos(hm(start))};width:calc(${dur / SPAN * 100}% - 3px)"><b>${title}</b><span>${sub}</span></div>`);
+block("l1", "18:00", 120, "blue", "Ocean Drift", "#1 · 18:00–20:00");
+block("l1", "20:00", 120, "", "Ocean Drift", "#3 · 20:00–22:00");
+block("l1", "19:59", 120, "ghost", "19:59 Ocean Drift", "SHOWING_CONFLICT · overlaps #1 by 1 min");
+document.getElementById("l1").insertAdjacentHTML("beforeend", `<div class="edge" style="left:${pos(20 * 60)}"></div>`);
+block("l2", "19:30", 90, "", "City Nights", "#4 · 19:30–21:00");
+block("l4", "19:30", 120, "lock", "Ocean Drift", "#2 · 19:30–21:30 · locked, 3 booked");
+
+const slot = (theater_id, starts_at) => ({ theater_id, starts_at });
+const conflict = { id: 6, action: "ADD_SHOWING", data: { movie_id: 1, slots: [slot(1, "2030-01-15 19:59")] } };
+const movie = { id: 3, action: "ADD_MOVIE", data: { duration: 90, title: "City Nights", genre: "Drama", description: "One night in the city." } };
+document.getElementById("pubsize").textContent = frameSize(conflict);
+document.getElementById("mvsize").textContent = frameSize(movie) + " / 4096 B";
+document.getElementById("mvbar").style.width = (frameSize(movie) / 4096 * 100).toFixed(1) + "%";
+const th = (id, cinema, location, theater, rows, columns) => ({ id, cinema, location, theater, rows, columns });
+renderInspector(document.getElementById("inspector"), {
+  idle: "29:55", port: 51840, fd: 6,
+  earlier: [
+    { rtt: 60, req: { id: 1, action: "LOGIN", data: { username: "manager", password: "Manager1234" } },
+      res: { id: 1, status: "OK", data: { user_id: 2, role: "MANAGER" } } },
+    { rtt: 0.4, req: { id: 2, action: "LIST_THEATERS", data: {} },
+      res: { id: 2, status: "OK", data: { theaters: [th(1, "Cinema Hanoi", "Hanoi", "Room 1", 6, 10), th(2, "Cinema Hanoi", "Hanoi", "Room 2", 5, 8), th(3, "Cinema Da Nang", "Da Nang", "Room 1", 6, 10), th(4, "Cinema Da Nang", "Da Nang", "Room 2", 4, 8)] } } },
+    { rtt: 0.9, req: movie, res: { id: 3, status: "OK", data: { movie_id: 2 } } }
+  ],
+  frames: [
+    { t: ["19:20:11.540", "19:20:11.541"], rtt: 1.0, okLabel: "OK · 3 showings", note: "3 slots, one transaction",
+      req: { id: 4, action: "ADD_SHOWING", data: { movie_id: 1, slots: [slot(1, "2030-01-15 18:00"), slot(4, "2030-01-15 19:30"), slot(1, "2030-01-15 20:00")] } },
+      res: { id: 4, status: "OK", data: { showing_ids: [1, 2, 3] } } },
+    { t: ["19:24:52.016", "19:24:52.017"], rtt: 0.5,
+      req: { id: 5, action: "UPDATE_SHOWING", data: { showing_id: 2, starts_at: "2030-01-15 20:00" } },
+      res: { id: 5, status: "ERROR", error: { code: "SHOWING_HAS_BOOKINGS", message: "A showing with bookings cannot be changed." } } },
+    { t: ["19:26:30.771", "19:26:30.772"], rtt: 0.6, note: "nothing written", on: true,
+      req: conflict,
+      res: { id: 6, status: "ERROR", error: { code: "SHOWING_CONFLICT", message: "The theater already has an overlapping showing." } } }
+  ]
+});
+</script>
+</body>
+</html>

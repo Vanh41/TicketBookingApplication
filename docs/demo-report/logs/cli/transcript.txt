@@ -1,0 +1,386 @@
+
+######## Chuẩn bị trước buổi thuyết trình
+
+[04:53:42] [server] $ make
+    project_root="$PWD"
+    demo_dir="$(mktemp -d /tmp/it4062-ticket.XXXXXX)"
+    echo "$demo_dir" > /tmp/it4062-demo-dir
+    cd "$demo_dir"
+    TICKET_ADMIN_PASSWORD=Admin1234 "$project_root/bin/server" --init-admin admin
+    TICKET_FRAME_TIMEOUT=10 "$project_root/bin/server" 43636
+    make: Nothing to be done for 'all'.
+    [2026-12-15 04:53:42] INIT_ADMIN status=STARTED
+    [2026-12-15 04:53:42] INIT_ADMIN status=CREATED user_id=1 username=admin
+    An admin account is configured.
+    [2026-12-15 04:53:42] Ticket server listening on TCP port 43636
+
+######## Cảnh 1. Admin và phân quyền (khoảng 1 phút)
+
+[04:53:43] [staff] $ ./bin/client 127.0.0.1 43636
+    Connecting to 127.0.0.1:43636 ...
+    ✓ Connected to server successfully!
+    ═══════════════════════════════════════
+[04:53:43] [staff] $ search "Đại Dương"
+    [04:53:43.425] SEND fd=3 | {"id":1,"action":"SEARCH_MOVIES","data":{"title":"Đại Dương"}}
+    [04:53:43.426] RECV fd=3 | {"id":1,"status":"ERROR","error":{"code":"NOT_LOGGED_IN","message":"Log in to use this action."}}
+    NOT_LOGGED_IN: Log in to use this action.
+[04:53:44] [staff] $ login admin Admin1234
+    [04:53:43.876] SEND fd=3 | {"id":2,"action":"LOGIN","data":{"username":"admin","password":"Admin1234"}}
+    [04:53:43.937] RECV fd=3 | {"id":2,"status":"OK","data":{"user_id":1,"role":"ADMIN"}}
+    Logged in as ADMIN (user #1).
+[04:53:44] [staff] $ create-user manager BUYER Manager1234
+    [04:53:44.326] SEND fd=3 | {"id":3,"action":"CREATE_USER","data":{"username":"manager","password":"Manager1234","role":"BUYER"}}
+    [04:53:44.386] RECV fd=3 | {"id":3,"status":"OK","data":{"user_id":2}}
+    Created user #2.
+[04:53:45] [staff] $ set-role 2 MANAGER
+    [04:53:44.777] SEND fd=3 | {"id":4,"action":"SET_ROLE","data":{"user_id":2,"new_role":"MANAGER"}}
+    [04:53:44.777] RECV fd=3 | {"id":4,"status":"OK","data":{"user_id":2,"role":"MANAGER"}}
+    User #2 now has the MANAGER role.
+[04:53:45] [staff] $ create-user buyer_b BUYER BuyerB1234
+    [04:53:45.227] SEND fd=3 | {"id":5,"action":"CREATE_USER","data":{"username":"buyer_b","password":"BuyerB1234","role":"BUYER"}}
+    [04:53:45.289] RECV fd=3 | {"id":5,"status":"OK","data":{"user_id":3}}
+    Created user #3.
+[04:53:46] [staff] $ set-role 999 BUYER
+    [04:53:45.677] SEND fd=3 | {"id":6,"action":"SET_ROLE","data":{"user_id":999,"new_role":"BUYER"}}
+    [04:53:45.678] RECV fd=3 | {"id":6,"status":"ERROR","error":{"code":"NOT_FOUND","message":"User not found."}}
+    NOT_FOUND: User not found.
+[04:53:46] [staff] $ set-role 1 BUYER
+    [04:53:46.128] SEND fd=3 | {"id":7,"action":"SET_ROLE","data":{"user_id":1,"new_role":"BUYER"}}
+    [04:53:46.128] RECV fd=3 | {"id":7,"status":"ERROR","error":{"code":"PERMISSION_DENIED","message":"At least one admin account must remain."}}
+    PERMISSION_DENIED: At least one admin account must remain.
+[04:53:47] [staff] $ logout
+    [04:53:46.578] SEND fd=3 | {"id":8,"action":"LOGOUT","data":{}}
+    [04:53:46.579] RECV fd=3 | {"id":8,"status":"OK","data":{}}
+    Logged out.
+
+######## Cảnh 2. Manager thêm phim và lịch chiếu (khoảng 2 phút)
+
+[04:53:47] [staff] $ login manager Manager1234
+    [04:53:47.028] SEND fd=3 | {"id":9,"action":"LOGIN","data":{"username":"manager","password":"Manager1234"}}
+    [04:53:47.089] RECV fd=3 | {"id":9,"status":"OK","data":{"user_id":2,"role":"MANAGER"}}
+    Logged in as MANAGER (user #2).
+[04:53:47] [staff] $ theaters
+    [04:53:47.479] SEND fd=3 | {"id":10,"action":"LIST_THEATERS","data":{}}
+    [04:53:47.480] RECV fd=3 | {"id":10,"status":"OK","data":{"theaters":[{"id":1,"cinema":"Cinema Hanoi","location":"Hanoi","theater":"Room 1","rows":6,"columns":10},{"id":2,"cinema":"Cinema Hanoi","location":"Hanoi","theater":"Room 2","rows":5,"columns":8},{"id":3,"cinema":"Cinema Da Nang","location":"Da Nang","theater":"Room 1","rows":6,"columns":10},{"id":4,"cinema":"Cinema Da Nang","location":"Da Nang","theater":"Room 2","rows":4,"columns":8}]}}
+    #1 Cinema Hanoi / Room 1 | Hanoi | 6x10 seats
+    #2 Cinema Hanoi / Room 2 | Hanoi | 5x8 seats
+    #3 Cinema Da Nang / Room 1 | Da Nang | 6x10 seats
+    #4 Cinema Da Nang / Room 2 | Da Nang | 4x8 seats
+[04:53:48] [staff] $ add-movie "Đại Dương" "Phiêu lưu" 120 "Chuyến đi biển."
+    [04:53:47.929] SEND fd=3 | {"id":11,"action":"ADD_MOVIE","data":{"duration":120,"title":"Đại Dương","genre":"Phiêu lưu","description":"Chuyến đi biển."}}
+    [04:53:47.931] RECV fd=3 | {"id":11,"status":"OK","data":{"movie_id":1}}
+    Created movie #1.
+[04:53:48] [staff] $ add-movie "Đêm Thành Phố" "Tâm lý" 90 "Một đêm trong thành phố."
+    [04:53:48.380] SEND fd=3 | {"id":12,"action":"ADD_MOVIE","data":{"duration":90,"title":"Đêm Thành Phố","genre":"Tâm lý","description":"Một đêm trong thành phố."}}
+    [04:53:48.380] RECV fd=3 | {"id":12,"status":"OK","data":{"movie_id":2}}
+    Created movie #2.
+[04:53:49] [staff] $ add-showing 1 1 "2030-01-15 18:00" 3 "2030-01-15 18:00" 1 "2030-01-15 20:00"
+    [04:53:48.830] SEND fd=3 | {"id":13,"action":"ADD_SHOWING","data":{"movie_id":1,"slots":[{"theater_id":1,"starts_at":"2030-01-15 18:00"},{"theater_id":3,"starts_at":"2030-01-15 18:00"},{"theater_id":1,"starts_at":"2030-01-15 20:00"}]}}
+    [04:53:48.831] RECV fd=3 | {"id":13,"status":"OK","data":{"showing_ids":[1,2,3]}}
+    Created showings #1 #2 #3.
+[04:53:49] [staff] $ add-showing 2 2 "2030-01-15 19:30"
+    [04:53:49.280] SEND fd=3 | {"id":14,"action":"ADD_SHOWING","data":{"movie_id":2,"slots":[{"theater_id":2,"starts_at":"2030-01-15 19:30"}]}}
+    [04:53:49.281] RECV fd=3 | {"id":14,"status":"OK","data":{"showing_ids":[4]}}
+    Created showings #4.
+[04:53:50] [staff] $ update-showing 2 theater_id=4 starts_at="2030-01-15 19:30"
+    [04:53:49.731] SEND fd=3 | {"id":15,"action":"UPDATE_SHOWING","data":{"showing_id":2,"theater_id":4,"starts_at":"2030-01-15 19:30"}}
+    [04:53:49.732] RECV fd=3 | {"id":15,"status":"OK","data":{"showing":{"id":2,"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    Showing #2 updated to theater #4 at 2030-01-15 19:30.
+[04:53:50] [staff] $ showings 1
+    [04:53:50.181] SEND fd=3 | {"id":16,"action":"GET_SHOWINGS","data":{"movie_id":1}}
+    [04:53:50.182] RECV fd=3 | {"id":16,"status":"OK","data":{"showings":[{"id":1,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Hanoi","theater":"Room 1","location":"Hanoi","starts_at":"2030-01-15 18:00"},{"id":2,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Da Nang","theater":"Room 2","location":"Da Nang","starts_at":"2030-01-15 19:30"},{"id":3,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Hanoi","theater":"Room 1","location":"Hanoi","starts_at":"2030-01-15 20:00"}]}}
+    #1 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 18:00
+    #2 Đại Dương | Phiêu lưu | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30
+    #3 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 20:00
+[04:53:51] [staff] $ add-showing 1 1 "2030-01-15 19:59"
+    [04:53:50.632] SEND fd=3 | {"id":17,"action":"ADD_SHOWING","data":{"movie_id":1,"slots":[{"theater_id":1,"starts_at":"2030-01-15 19:59"}]}}
+    [04:53:50.632] RECV fd=3 | {"id":17,"status":"ERROR","error":{"code":"SHOWING_CONFLICT","message":"The theater already has an overlapping showing."}}
+    SHOWING_CONFLICT: The theater already has an overlapping showing.
+[04:53:51] [staff] $ update-showing 3 starts_at="2030-01-15 19:30"
+    [04:53:51.082] SEND fd=3 | {"id":18,"action":"UPDATE_SHOWING","data":{"showing_id":3,"starts_at":"2030-01-15 19:30"}}
+    [04:53:51.083] RECV fd=3 | {"id":18,"status":"ERROR","error":{"code":"SHOWING_CONFLICT","message":"The theater already has an overlapping showing."}}
+    SHOWING_CONFLICT: The theater already has an overlapping showing.
+[04:53:51] [staff] $ add-showing 1 3 "2030-01-16 18:00" 999 "2030-01-16 18:00"
+    [04:53:51.532] SEND fd=3 | {"id":19,"action":"ADD_SHOWING","data":{"movie_id":1,"slots":[{"theater_id":3,"starts_at":"2030-01-16 18:00"},{"theater_id":999,"starts_at":"2030-01-16 18:00"}]}}
+    [04:53:51.533] RECV fd=3 | {"id":19,"status":"ERROR","error":{"code":"NOT_FOUND","message":"Theater not found."}}
+    NOT_FOUND: Theater not found.
+[04:53:52] [staff] $ showings 1
+    [04:53:51.983] SEND fd=3 | {"id":20,"action":"GET_SHOWINGS","data":{"movie_id":1}}
+    [04:53:51.984] RECV fd=3 | {"id":20,"status":"OK","data":{"showings":[{"id":1,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Hanoi","theater":"Room 1","location":"Hanoi","starts_at":"2030-01-15 18:00"},{"id":2,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Da Nang","theater":"Room 2","location":"Da Nang","starts_at":"2030-01-15 19:30"},{"id":3,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Hanoi","theater":"Room 1","location":"Hanoi","starts_at":"2030-01-15 20:00"}]}}
+    #1 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 18:00
+    #2 Đại Dương | Phiêu lưu | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30
+    #3 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 20:00
+
+######## Cảnh 3. Buyer tìm phim và đặt nhiều ghế (khoảng 2 phút)
+
+[04:53:53] [buyer_a] $ ./bin/client 127.0.0.1 43636
+    Connecting to 127.0.0.1:43636 ...
+    ✓ Connected to server successfully!
+    ═══════════════════════════════════════
+[04:53:53] [buyer_a] $ browse
+    [04:53:53.087] SEND fd=3 | {"id":1,"action":"BROWSE_MOVIES","data":{}}
+    [04:53:53.088] RECV fd=3 | {"id":1,"status":"ERROR","error":{"code":"NOT_LOGGED_IN","message":"Log in to use this action."}}
+    NOT_LOGGED_IN: Log in to use this action.
+[04:53:53] [buyer_a] $ login buyer_a BuyerA1234
+    [04:53:53.538] SEND fd=3 | {"id":2,"action":"LOGIN","data":{"username":"buyer_a","password":"BuyerA1234"}}
+    [04:53:53.607] RECV fd=3 | {"id":2,"status":"ERROR","error":{"code":"INVALID_CREDENTIALS","message":"Invalid username or password."}}
+    INVALID_CREDENTIALS: Invalid username or password.
+[04:53:54] [buyer_a] $ register buyer_a BuyerA1234
+    [04:53:53.988] SEND fd=3 | {"id":3,"action":"REGISTER","data":{"username":"buyer_a","password":"BuyerA1234"}}
+    [04:53:54.062] RECV fd=3 | {"id":3,"status":"OK","data":{"user_id":4}}
+    Created user #4.
+[04:53:54] [buyer_a] $ register buyer_a BuyerA1234
+    [04:53:54.438] SEND fd=3 | {"id":4,"action":"REGISTER","data":{"username":"buyer_a","password":"BuyerA1234"}}
+    [04:53:54.439] RECV fd=3 | {"id":4,"status":"ERROR","error":{"code":"USERNAME_TAKEN","message":"That username already exists."}}
+    USERNAME_TAKEN: That username already exists.
+[04:53:55] [buyer_a] $ login buyer_a SaiMatKhau1
+    [04:53:54.889] SEND fd=3 | {"id":5,"action":"LOGIN","data":{"username":"buyer_a","password":"SaiMatKhau1"}}
+    [04:53:54.951] RECV fd=3 | {"id":5,"status":"ERROR","error":{"code":"INVALID_CREDENTIALS","message":"Invalid username or password."}}
+    INVALID_CREDENTIALS: Invalid username or password.
+[04:53:55] [buyer_a] $ login buyer_a BuyerA1234
+    [04:53:55.339] SEND fd=3 | {"id":6,"action":"LOGIN","data":{"username":"buyer_a","password":"BuyerA1234"}}
+    [04:53:55.400] RECV fd=3 | {"id":6,"status":"OK","data":{"user_id":4,"role":"BUYER"}}
+    Logged in as BUYER (user #4).
+[04:53:56] [buyer_a] $ search "đẠI dƯƠNG"
+    [04:53:55.789] SEND fd=3 | {"id":7,"action":"SEARCH_MOVIES","data":{"title":"đẠI dƯƠNG"}}
+    [04:53:55.790] RECV fd=3 | {"id":7,"status":"OK","data":{"movies":[{"id":1,"title":"Đại Dương","genre":"Phiêu lưu","duration":120}]}}
+    #1 Đại Dương | Phiêu lưu | 120 min
+[04:53:56] [buyer_a] $ search "khong co phim nay"
+    [04:53:56.240] SEND fd=3 | {"id":8,"action":"SEARCH_MOVIES","data":{"title":"khong co phim nay"}}
+    [04:53:56.241] RECV fd=3 | {"id":8,"status":"OK","data":{"movies":[]}}
+    No movies found.
+[04:53:57] [buyer_a] $ browse location="Hanoi"
+    [04:53:56.690] SEND fd=3 | {"id":9,"action":"BROWSE_MOVIES","data":{"location":"Hanoi"}}
+    [04:53:56.691] RECV fd=3 | {"id":9,"status":"OK","data":{"showings":[{"id":1,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Hanoi","theater":"Room 1","location":"Hanoi","starts_at":"2030-01-15 18:00"},{"id":3,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Hanoi","theater":"Room 1","location":"Hanoi","starts_at":"2030-01-15 20:00"},{"id":4,"movie_id":2,"title":"Đêm Thành Phố","genre":"Tâm lý","cinema":"Cinema Hanoi","theater":"Room 2","location":"Hanoi","starts_at":"2030-01-15 19:30"}]}}
+    #1 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 18:00
+    #3 Đại Dương | Phiêu lưu | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 20:00
+    #4 Đêm Thành Phố | Tâm lý | Cinema Hanoi / Room 2 | Hanoi | 2030-01-15 19:30
+[04:53:57] [buyer_a] $ browse time=19:30
+    [04:53:57.141] SEND fd=3 | {"id":10,"action":"BROWSE_MOVIES","data":{"time":"19:30"}}
+    [04:53:57.142] RECV fd=3 | {"id":10,"status":"OK","data":{"showings":[{"id":2,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Da Nang","theater":"Room 2","location":"Da Nang","starts_at":"2030-01-15 19:30"},{"id":4,"movie_id":2,"title":"Đêm Thành Phố","genre":"Tâm lý","cinema":"Cinema Hanoi","theater":"Room 2","location":"Hanoi","starts_at":"2030-01-15 19:30"}]}}
+    #2 Đại Dương | Phiêu lưu | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30
+    #4 Đêm Thành Phố | Tâm lý | Cinema Hanoi / Room 2 | Hanoi | 2030-01-15 19:30
+[04:53:58] [buyer_a] $ browse genre="Phiêu lưu" location="Da Nang" date=2030-01-15 time=19:30
+    [04:53:57.591] SEND fd=3 | {"id":11,"action":"BROWSE_MOVIES","data":{"genre":"Phiêu lưu","location":"Da Nang","date":"2030-01-15","time":"19:30"}}
+    [04:53:57.592] RECV fd=3 | {"id":11,"status":"OK","data":{"showings":[{"id":2,"movie_id":1,"title":"Đại Dương","genre":"Phiêu lưu","cinema":"Cinema Da Nang","theater":"Room 2","location":"Da Nang","starts_at":"2030-01-15 19:30"}]}}
+    #2 Đại Dương | Phiêu lưu | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30
+[04:53:58] [buyer_a] $ seats 2
+    [04:53:58.042] SEND fd=3 | {"id":12,"action":"GET_SEATS","data":{"showing_id":2}}
+    [04:53:58.042] RECV fd=3 | {"id":12,"status":"OK","data":{"layout":"4x8","booked":[],"showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    Theater #4, 2030-01-15 19:30
+    Screen
+     A1  A2  A3  A4  A5  A6  A7  A8 
+     B1  B2  B3  B4  B5  B6  B7  B8 
+     C1  C2  C3  C4  C5  C6  C7  C8 
+     D1  D2  D3  D4  D5  D6  D7  D8 
+    XX = booked. Choose available labels with the book command.
+[04:53:58] [buyer_a] $ book 2 A1 A2
+    [04:53:58.492] SEND fd=3 | {"id":13,"action":"BOOK_TICKETS","data":{"showing_id":2,"seats":["A1","A2"],"expected_showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    [04:53:58.493] RECV fd=3 | {"id":13,"status":"OK","data":{"booking_id":1}}
+    Booking #1 confirmed.
+[04:53:59] [buyer_a] $ seats 2
+    [04:53:58.942] SEND fd=3 | {"id":14,"action":"GET_SEATS","data":{"showing_id":2}}
+    [04:53:58.943] RECV fd=3 | {"id":14,"status":"OK","data":{"layout":"4x8","booked":["A1","A2"],"showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    Theater #4, 2030-01-15 19:30
+    Screen
+     XX  XX  A3  A4  A5  A6  A7  A8 
+     B1  B2  B3  B4  B5  B6  B7  B8 
+     C1  C2  C3  C4  C5  C6  C7  C8 
+     D1  D2  D3  D4  D5  D6  D7  D8 
+    XX = booked. Choose available labels with the book command.
+[04:53:59] [buyer_a] $ book 2 A2 A1
+    [04:53:59.393] SEND fd=3 | {"id":15,"action":"BOOK_TICKETS","data":{"showing_id":2,"seats":["A2","A1"],"expected_showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    [04:53:59.394] RECV fd=3 | {"id":15,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat A2 is already booked."}}
+    SEAT_UNAVAILABLE: Seat A2 is already booked.
+[04:54:00] [buyer_a] $ book 2 A1 A1
+    [04:53:59.843] SEND fd=3 | {"id":16,"action":"BOOK_TICKETS","data":{"showing_id":2,"seats":["A1","A1"],"expected_showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    [04:53:59.844] RECV fd=3 | {"id":16,"status":"ERROR","error":{"code":"INVALID_REQUEST","message":"Select each seat only once."}}
+    INVALID_REQUEST: Select each seat only once.
+[04:54:00] [buyer_a] $ book 2 E1
+    [04:54:00.294] SEND fd=3 | {"id":17,"action":"BOOK_TICKETS","data":{"showing_id":2,"seats":["E1"],"expected_showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    [04:54:00.295] RECV fd=3 | {"id":17,"status":"ERROR","error":{"code":"INVALID_REQUEST","message":"At least one seat is outside the theater layout."}}
+    INVALID_REQUEST: At least one seat is outside the theater layout.
+[04:54:01] [buyer_a] $ add-movie "X" "Y" 90 "Z"
+    [04:54:00.745] SEND fd=3 | {"id":18,"action":"ADD_MOVIE","data":{"duration":90,"title":"X","genre":"Y","description":"Z"}}
+    [04:54:00.746] RECV fd=3 | {"id":18,"status":"ERROR","error":{"code":"PERMISSION_DENIED","message":"Your role cannot use this action."}}
+    PERMISSION_DENIED: Your role cannot use this action.
+
+######## Cảnh 4. Ghế đã đặt và lượt đặt bị từ chối cả lô (khoảng 1 phút)
+
+[04:54:01] [buyer_b] $ ./bin/client 127.0.0.1 43636
+    Connecting to 127.0.0.1:43636 ...
+    ✓ Connected to server successfully!
+    ═══════════════════════════════════════
+[04:54:02] [buyer_b] $ login buyer_b BuyerB1234
+    [04:54:01.849] SEND fd=3 | {"id":1,"action":"LOGIN","data":{"username":"buyer_b","password":"BuyerB1234"}}
+    [04:54:01.911] RECV fd=3 | {"id":1,"status":"OK","data":{"user_id":3,"role":"BUYER"}}
+    Logged in as BUYER (user #3).
+[04:54:02] [buyer_b] $ book 2 B1 A2
+    [04:54:02.298] SEND fd=3 | {"id":2,"action":"BOOK_TICKETS","data":{"showing_id":2,"seats":["B1","A2"]}}
+    [04:54:02.298] RECV fd=3 | {"id":2,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat A2 is already booked."}}
+    SEAT_UNAVAILABLE: Seat A2 is already booked.
+[04:54:03] [buyer_b] $ seats 2
+    [04:54:02.748] SEND fd=3 | {"id":3,"action":"GET_SEATS","data":{"showing_id":2}}
+    [04:54:02.749] RECV fd=3 | {"id":3,"status":"OK","data":{"layout":"4x8","booked":["A1","A2"],"showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    Theater #4, 2030-01-15 19:30
+    Screen
+     XX  XX  A3  A4  A5  A6  A7  A8 
+     B1  B2  B3  B4  B5  B6  B7  B8 
+     C1  C2  C3  C4  C5  C6  C7  C8 
+     D1  D2  D3  D4  D5  D6  D7  D8 
+    XX = booked. Choose available labels with the book command.
+[04:54:03] [buyer_b] $ book 2 B1
+    [04:54:03.199] SEND fd=3 | {"id":4,"action":"BOOK_TICKETS","data":{"showing_id":2,"seats":["B1"],"expected_showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    [04:54:03.200] RECV fd=3 | {"id":4,"status":"OK","data":{"booking_id":2}}
+    Booking #2 confirmed.
+[04:54:04] [staff] $ update-showing 2 starts_at="2030-01-15 20:00"
+    [04:54:03.649] SEND fd=3 | {"id":21,"action":"UPDATE_SHOWING","data":{"showing_id":2,"starts_at":"2030-01-15 20:00"}}
+    [04:54:03.650] RECV fd=3 | {"id":21,"status":"ERROR","error":{"code":"SHOWING_HAS_BOOKINGS","message":"A showing with bookings cannot be changed."}}
+    SHOWING_HAS_BOOKINGS: A showing with bookings cannot be changed.
+
+######## Cảnh 5. Hai Buyer tranh ghế cùng lúc (khoảng 1 phút)
+
+[04:54:04] [observer] $ race() { printf 'login %s\nbook 1 %s\nexit\n' "$1" "$2" | TICKET_TRACE=0 ./bin/client 127.0.0.1 43636 | grep -E 'Booking|SEAT'; }
+    race "buyer_a BuyerA1234" "B1 B2" & race "buyer_b BuyerB1234" "B3 B2" & wait
+    Booking #3 confirmed.
+    SEAT_UNAVAILABLE: Seat B2 is already booked.
+[04:54:04] [buyer_a] $ seats 1
+    [04:54:04.234] SEND fd=3 | {"id":19,"action":"GET_SEATS","data":{"showing_id":1}}
+    [04:54:04.235] RECV fd=3 | {"id":19,"status":"OK","data":{"layout":"6x10","booked":["B1","B2"],"showing":{"theater_id":1,"starts_at":"2030-01-15 18:00"}}}
+    Theater #1, 2030-01-15 18:00
+    Screen
+     A1  A2  A3  A4  A5  A6  A7  A8  A9  A10
+     XX  XX  B3  B4  B5  B6  B7  B8  B9  B10
+     C1  C2  C3  C4  C5  C6  C7  C8  C9  C10
+     D1  D2  D3  D4  D5  D6  D7  D8  D9  D10
+     E1  E2  E3  E4  E5  E6  E7  E8  E9  E10
+     F1  F2  F3  F4  F5  F6  F7  F8  F9  F10
+    XX = booked. Choose available labels with the book command.
+
+######## Cảnh 6. Sơ đồ ghế cũ sau khi Manager đổi lịch (khoảng 1 phút)
+
+[04:54:05] [buyer_a] $ seats 3
+    [04:54:04.685] SEND fd=3 | {"id":20,"action":"GET_SEATS","data":{"showing_id":3}}
+    [04:54:04.687] RECV fd=3 | {"id":20,"status":"OK","data":{"layout":"6x10","booked":[],"showing":{"theater_id":1,"starts_at":"2030-01-15 20:00"}}}
+    Theater #1, 2030-01-15 20:00
+    Screen
+     A1  A2  A3  A4  A5  A6  A7  A8  A9  A10
+     B1  B2  B3  B4  B5  B6  B7  B8  B9  B10
+     C1  C2  C3  C4  C5  C6  C7  C8  C9  C10
+     D1  D2  D3  D4  D5  D6  D7  D8  D9  D10
+     E1  E2  E3  E4  E5  E6  E7  E8  E9  E10
+     F1  F2  F3  F4  F5  F6  F7  F8  F9  F10
+    XX = booked. Choose available labels with the book command.
+[04:54:05] [staff] $ update-showing 3 starts_at="2030-01-15 20:30"
+    [04:54:05.136] SEND fd=3 | {"id":22,"action":"UPDATE_SHOWING","data":{"showing_id":3,"starts_at":"2030-01-15 20:30"}}
+    [04:54:05.137] RECV fd=3 | {"id":22,"status":"OK","data":{"showing":{"id":3,"theater_id":1,"starts_at":"2030-01-15 20:30"}}}
+    Showing #3 updated to theater #1 at 2030-01-15 20:30.
+[04:54:06] [buyer_a] $ book 3 C1
+    [04:54:05.586] SEND fd=3 | {"id":21,"action":"BOOK_TICKETS","data":{"showing_id":3,"seats":["C1"],"expected_showing":{"theater_id":1,"starts_at":"2030-01-15 20:00"}}}
+    [04:54:05.587] RECV fd=3 | {"id":21,"status":"ERROR","error":{"code":"SHOWING_CHANGED","message":"The showing changed. Open the seat map again before booking."}}
+    SHOWING_CHANGED: The showing changed. Open the seat map again before booking.
+[04:54:06] [buyer_a] $ seats 3
+    [04:54:06.037] SEND fd=3 | {"id":22,"action":"GET_SEATS","data":{"showing_id":3}}
+    [04:54:06.038] RECV fd=3 | {"id":22,"status":"OK","data":{"layout":"6x10","booked":[],"showing":{"theater_id":1,"starts_at":"2030-01-15 20:30"}}}
+    Theater #1, 2030-01-15 20:30
+    Screen
+     A1  A2  A3  A4  A5  A6  A7  A8  A9  A10
+     B1  B2  B3  B4  B5  B6  B7  B8  B9  B10
+     C1  C2  C3  C4  C5  C6  C7  C8  C9  C10
+     D1  D2  D3  D4  D5  D6  D7  D8  D9  D10
+     E1  E2  E3  E4  E5  E6  E7  E8  E9  E10
+     F1  F2  F3  F4  F5  F6  F7  F8  F9  F10
+    XX = booked. Choose available labels with the book command.
+[04:54:06] [buyer_a] $ book 3 C1
+    [04:54:06.487] SEND fd=3 | {"id":23,"action":"BOOK_TICKETS","data":{"showing_id":3,"seats":["C1"],"expected_showing":{"theater_id":1,"starts_at":"2030-01-15 20:30"}}}
+    [04:54:06.488] RECV fd=3 | {"id":23,"status":"OK","data":{"booking_id":4}}
+    Booking #4 confirmed.
+
+######## Cảnh 7. Frame thô, TCP bị chia nhỏ và timeout (khoảng 1,5 phút)
+
+[04:54:07] [observer] $ printf '{"id":1,"action":"LOGOUT","data":{}}\nkhong phai json\n{"id":2,"action":"FLY","data":{}}\n' | nc -q 1 127.0.0.1 43636
+    {"id":1,"status":"ERROR","error":{"code":"NOT_LOGGED_IN","message":"Log in to use this action."}}
+    {"id":null,"status":"ERROR","error":{"code":"INVALID_REQUEST","message":"Expected a JSON object with a positive id, action, and data object."}}
+    {"id":2,"status":"ERROR","error":{"code":"UNKNOWN_ACTION","message":"Unknown action."}}
+[04:54:09] [observer] $ exec 3<>/dev/tcp/127.0.0.1/43636
+    printf '{"id":7,"action":"LOG' >&3; sleep 2; printf 'OUT","data":{}}\n' >&3
+    head -n 1 <&3
+    exec 3<&-
+    {"id":7,"status":"ERROR","error":{"code":"NOT_LOGGED_IN","message":"Log in to use this action."}}
+[04:54:19] [observer] $ exec 3<>/dev/tcp/127.0.0.1/43636
+    printf '{"id":8,"action":"GET_SEA' >&3
+    time cat <&3
+    exec 3<&-
+    real	0m10.012s
+    user	0m0.003s
+    sys	0m0.000s
+
+######## Cảnh 8. Log và dữ liệu bền vững (khoảng 1 phút)
+
+[04:54:19] [observer] $ grep 'action=LOGIN' "$demo_dir/data/server.log" | head -n 3
+    grep -E 'SEAT_UNAVAILABLE|SHOWING_CHANGED|TIMEOUT' "$demo_dir/data/server.log"
+    [2026-12-15 04:53:43] RECV fd=4 id=2 action=LOGIN user_id=0 data={"username":"admin","password":"<redacted>"}
+    [2026-12-15 04:53:43] SEND fd=4 id=2 action=LOGIN status=OK code=- response={"id":2,"status":"OK","data":{"user_id":1,"role":"ADMIN"}}
+    [2026-12-15 04:53:47] RECV fd=4 id=9 action=LOGIN user_id=0 data={"username":"manager","password":"<redacted>"}
+    [2026-12-15 04:53:59] SEND fd=5 id=15 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={"id":15,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat A2 is already booked."}}
+    [2026-12-15 04:54:02] SEND fd=6 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={"id":2,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat A2 is already booked."}}
+    [2026-12-15 04:54:04] SEND fd=8 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={"id":2,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat B2 is already booked."}}
+    [2026-12-15 04:54:05] SEND fd=5 id=21 action=BOOK_TICKETS status=ERROR code=SHOWING_CHANGED response={"id":21,"status":"ERROR","error":{"code":"SHOWING_CHANGED","message":"The showing changed. Open the seat map again before booking."}}
+    [2026-12-15 04:54:19] TIMEOUT fd=8 incomplete request
+[04:54:20] [observer] $ python3 - "$demo_dir/data" <<'EOF'
+    import json, sys
+    from pathlib import Path
+    data = Path(sys.argv[1])
+    load = lambda name: json.loads((data / f"{name}.json").read_text(encoding="utf-8"))
+    for booking in sorted(load("bookings"), key=lambda b: (b["showing_id"], b["id"])):
+        print(booking["showing_id"], " ".join(booking["seats"]), "booking", booking["id"])
+    for movie in load("movies"):
+        print(movie["id"], movie["title"], movie["duration"], movie["description"])
+    for user in load("users"):
+        print(user["id"], user["username"], user["role"], len(user["password_hash"]), len(user["salt"]))
+    EOF
+    1 B1 B2 booking 3
+    2 A1 A2 booking 1
+    2 B1 booking 2
+    3 C1 booking 4
+    1 Đại Dương 120 Chuyến đi biển.
+    2 Đêm Thành Phố 90 Một đêm trong thành phố.
+    1 admin ADMIN 64 32
+    2 manager MANAGER 64 32
+    3 buyer_b BUYER 64 32
+    4 buyer_a BUYER 64 32
+[04:54:20] [server] $ Ctrl+C, rồi: TICKET_FRAME_TIMEOUT=10 "$project_root/bin/server" 43636
+    [2026-12-15 04:54:20] Ticket server listening on TCP port 43636
+[04:54:20] [buyer_a_new] $ ./bin/client 127.0.0.1 43636
+    Connecting to 127.0.0.1:43636 ...
+    ✓ Connected to server successfully!
+    ═══════════════════════════════════════
+[04:54:21] [buyer_a_new] $ login buyer_a BuyerA1234
+    [04:54:20.930] SEND fd=3 | {"id":1,"action":"LOGIN","data":{"username":"buyer_a","password":"BuyerA1234"}}
+    [04:54:20.989] RECV fd=3 | {"id":1,"status":"OK","data":{"user_id":4,"role":"BUYER"}}
+    Logged in as BUYER (user #4).
+[04:54:21] [buyer_a_new] $ seats 2
+    [04:54:21.380] SEND fd=3 | {"id":2,"action":"GET_SEATS","data":{"showing_id":2}}
+    [04:54:21.381] RECV fd=3 | {"id":2,"status":"OK","data":{"layout":"4x8","booked":["A1","A2","B1"],"showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+    Theater #4, 2030-01-15 19:30
+    Screen
+     XX  XX  A3  A4  A5  A6  A7  A8 
+     XX  B2  B3  B4  B5  B6  B7  B8 
+     C1  C2  C3  C4  C5  C6  C7  C8 
+     D1  D2  D3  D4  D5  D6  D7  D8 
+    XX = booked. Choose available labels with the book command.
+
+######## Cảnh 9 (tùy chọn). Chạy ca kiểm thử tự động
+
+[04:54:27] [observer] $ TICKET_TEST_BIN="$PWD/bin" python3 tests/ticket_booking_test.py \
+      BookingTests.test_33_concurrent_overlapping_and_disjoint_bookings \
+      BookingTests.test_51_concurrent_batches_leave_only_the_winning_seats \
+      NetworkTests.test_59_server_keeps_accepting_after_running_out_of_descriptors \
+      NetworkTests.test_60_read_timeouts_close_idle_and_incomplete_requests
+    test_33_concurrent_overlapping_and_disjoint_bookings (__main__.BookingTests.test_33_concurrent_overlapping_and_disjoint_bookings) ... ok
+    test_51_concurrent_batches_leave_only_the_winning_seats (__main__.BookingTests.test_51_concurrent_batches_leave_only_the_winning_seats) ... ok
+    test_59_server_keeps_accepting_after_running_out_of_descriptors (__main__.NetworkTests.test_59_server_keeps_accepting_after_running_out_of_descriptors) ... ok
+    test_60_read_timeouts_close_idle_and_incomplete_requests (__main__.NetworkTests.test_60_read_timeouts_close_idle_and_incomplete_requests) ... ok
+    ----------------------------------------------------------------------
+    Ran 4 tests in 5.421s
+    OK
