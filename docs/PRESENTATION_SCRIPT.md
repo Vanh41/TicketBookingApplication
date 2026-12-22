@@ -1,6 +1,6 @@
 # Script thuyết trình: Implementation Progress
 
-Tài liệu đi kèm bộ slide `IT4062_Implementation_Progress_v2.pptx` (36 slide). Mỗi slide gồm:
+Tài liệu đi kèm bộ slide `IT4062_Implementation_Progress_v2.pptx` (37 slide). Mỗi slide gồm:
 
 - **Say (EN):** lời nói bằng tiếng Anh, có thể đọc gần như nguyên văn. Câu ngắn, dễ nói, dễ nghe.
 - **Dịch (VI):** bản dịch tiếng Việt của đoạn tiếng Anh ngay trên, để hiểu rõ ý trước khi nói. Các câu trả lời mẫu trong phần hỏi đáp cũng có bản dịch.
@@ -9,14 +9,15 @@ Tài liệu đi kèm bộ slide `IT4062_Implementation_Progress_v2.pptx` (36 sli
 
 Ảnh slide đặt ngay dưới tiêu đề mỗi mục, xuất từ chính bộ slide (thư mục `docs/presentation-slides/`). Nếu sửa slide, cần xuất lại ảnh.
 
-Số liệu trong tài liệu lấy từ code hiện tại trên nhánh `trace-and-docs-sync` và lần chạy demo ngày 20/12/2026 (`docs/demo-report/`), sau khi merge phần rạp/phòng chiếu của nhóm (commit `bde0a53`).
+Số liệu trong tài liệu lấy từ code hiện tại trên nhánh `trace-and-docs-sync` và lần chạy demo ngày 22/12/2026 (`docs/demo-report/logs/cli/`), sau khi merge phần lịch sử và hủy vé của nhóm (commit `7c7bde0`).
 
-Điểm mới sau lần merge đó, cần nhớ khi nói:
+Điểm mới cần nhớ khi nói:
 
-- Có **17 action** (thêm `ADD_CINEMA`, `ADD_THEATER`, `LIST_CINEMAS`). Server mới cài **chưa có rạp và phòng nào**; admin phải tạo trước khi manager lên lịch (cảnh 1, slide 22).
+- Có **19 action**. Mới nhất là `LIST_BOOKINGS` và `CANCEL_BOOKING`: người mua xem lại và hủy vé của mình (cảnh 9, slide 33). Trước đó là `ADD_CINEMA`, `ADD_THEATER`, `LIST_CINEMAS`. Server mới cài **chưa có rạp và phòng nào**; admin phải tạo trước khi manager lên lịch (cảnh 1, slide 22).
 - Mật khẩu giờ được **lưu nguyên văn** (plain text) trong `users.json`; PBKDF2 và OpenSSL đã bị bỏ. Nên nói thẳng đây là giới hạn.
 - Client có **menu theo vai trò**, xóa màn hình trước mỗi lệnh; `register` thành công thì client **tự đăng nhập** luôn.
-- 62 test tự động.
+- Server từ chối đặt, hủy hoặc xếp suất trong quá khứ; bắt chờ 30 giây sau 5 lần sai mật khẩu; báo `SERVER_BUSY` cho kết nối thứ 101; ngắt client không chịu đọc phản hồi (slide 13).
+- 69 test tự động.
 
 ## Cách dùng và phân bổ thời gian
 
@@ -26,15 +27,15 @@ Số liệu trong tài liệu lấy từ code hiện tại trên nhánh `trace-a
 | I. Implementation overview | 3–5 | 2 phút |
 | II. Implementation details | 6–13 | 8 phút |
 | III. Protocol demo – raw messages | 14–18 | 3 phút |
-| IV. Demo scenarios (CLI) | 19–32 | 10–12 phút nếu demo trực tiếp |
-| V. Testing & results | 33–36 | 3 phút |
+| IV. Demo scenarios (CLI) | 19–33 | 11–13 phút nếu demo trực tiếp |
+| V. Testing & results | 34–37 | 3 phút |
 
 Phần IV có hai cách dùng:
 
 1. **Demo trực tiếp (khuyên dùng):** chiếu slide 20 (sơ đồ kịch bản), rồi chuyển sang terminal và chạy theo `docs/DEMO.md`. Mỗi khi xong một cảnh, có thể quay lại slide của cảnh đó để nhắc ý chính, hoặc bỏ qua.
-2. **Demo hỏng hoặc thiếu thời gian:** trình bày thẳng trên slide 21–32. Các slide này là output thật đã ghi lại, nên vẫn đủ bằng chứng.
+2. **Demo hỏng hoặc thiếu thời gian:** trình bày thẳng trên slide 21–33. Các slide này là output thật đã ghi lại, nên vẫn đủ bằng chứng.
 
-Nếu chỉ có khoảng 15 phút: nói ngắn phần I, chọn slide 7, 8, 11, 12 ở phần II, chiếu 1 slide trace (16), demo cảnh 1, 3, 5, 7, rồi kết bằng slide 35.
+Nếu chỉ có khoảng 15 phút: nói ngắn phần I, chọn slide 7, 8, 11, 12 ở phần II, chiếu 1 slide trace (16), demo cảnh 1, 3, 5, 7, rồi kết bằng slide 36.
 
 Mẹo khi nói:
 
@@ -96,22 +97,22 @@ Câu mở đầu nên nói rõ ba phần sẽ trình bày: đã xây dựng th�
 
 **Say (EN)**
 
-> The design from the previous review is now fully implemented in C. All seventeen actions of our protocol work end to end, including the three admin actions for cinemas and theaters that we merged last. We have two programs: a server and a command-line client with a menu for each role, about 2,950 lines of C in total. The server uses one thread per client and stores its data in JSON files. Both programs print every raw message they send and receive, which we will use in the demo. Finally, we have 62 automated tests, and all of them pass, also when the code is built with AddressSanitizer and UndefinedBehaviorSanitizer.
+> The design from the previous review is now fully implemented in C. All nineteen actions of our protocol work end to end, including booking history and cancellation, which we merged last. We have two programs: a server and a command-line client with a menu for each role, about 3,200 lines of C in total. The server uses one thread per client and stores its data in JSON files. Both programs print every raw message they send and receive, which we will use in the demo. Finally, we have 69 automated tests, and all of them pass, also when the code is built with AddressSanitizer and UndefinedBehaviorSanitizer.
 
 **Dịch (VI)**
 
-> Thiết kế từ buổi review trước giờ đã được cài đặt đầy đủ bằng C. Cả mười bảy action của giao thức đều chạy trọn vẹn từ đầu đến cuối, gồm cả ba action của admin cho rạp và phòng chiếu mà chúng em vừa merge. Chúng em có hai chương trình: một server và một client dòng lệnh có menu riêng cho từng vai trò, tổng cộng khoảng 2.950 dòng C. Server dùng một luồng cho mỗi client và lưu dữ liệu trong các tệp JSON. Cả hai chương trình đều in ra mọi thông điệp thô mà chúng gửi và nhận, và chúng em sẽ dùng điều này trong phần demo. Cuối cùng, chúng em có 62 test tự động, và tất cả đều đạt, kể cả khi biên dịch với AddressSanitizer và UndefinedBehaviorSanitizer.
+> Thiết kế từ buổi review trước giờ đã được cài đặt đầy đủ bằng C. Cả mười chín action của giao thức đều chạy trọn vẹn từ đầu đến cuối, gồm cả xem lịch sử và hủy vé mà chúng em vừa merge. Chúng em có hai chương trình: một server và một client dòng lệnh có menu riêng cho từng vai trò, tổng cộng khoảng 3.200 dòng C. Server dùng một luồng cho mỗi client và lưu dữ liệu trong các tệp JSON. Cả hai chương trình đều in ra mọi thông điệp thô mà chúng gửi và nhận, và chúng em sẽ dùng điều này trong phần demo. Cuối cùng, chúng em có 69 test tự động, và tất cả đều đạt, kể cả khi biên dịch với AddressSanitizer và UndefinedBehaviorSanitizer.
 
 **Giải thích (VI)**
 
 - **End to end:** chức năng chạy trọn vẹn từ client, qua mạng, tới server, ghi dữ liệu, rồi trả lời về client. Không phải chỉ có từng mảnh riêng lẻ.
-- **17 protocol actions:** 17 loại yêu cầu mà server hiểu: REGISTER, LOGIN, LOGOUT, SEARCH_MOVIES, BROWSE_MOVIES, GET_SHOWINGS, GET_SEATS, BOOK_TICKETS, LIST_CINEMAS, LIST_THEATERS, ADD_MOVIE, ADD_SHOWING, UPDATE_SHOWING, CREATE_USER, SET_ROLE, ADD_CINEMA, ADD_THEATER (chi tiết trong `docs/PROTOCOL.md`).
+- **19 protocol actions:** 19 loại yêu cầu mà server hiểu: REGISTER, LOGIN, LOGOUT, SEARCH_MOVIES, BROWSE_MOVIES, GET_SHOWINGS, GET_SEATS, BOOK_TICKETS, LIST_BOOKINGS, CANCEL_BOOKING, LIST_CINEMAS, LIST_THEATERS, ADD_MOVIE, ADD_SHOWING, UPDATE_SHOWING, CREATE_USER, SET_ROLE, ADD_CINEMA, ADD_THEATER (chi tiết trong `docs/PROTOCOL.md`).
 - **pthread:** POSIX thread, thư viện luồng chuẩn trên Linux/macOS.
 - **AddressSanitizer (ASan):** công cụ của GCC/Clang, chèn thêm mã kiểm tra lúc biên dịch để bắt lỗi bộ nhớ khi chạy: đọc/ghi ngoài mảng, dùng vùng nhớ đã free, rò rỉ bộ nhớ.
 - **UndefinedBehaviorSanitizer (UBSan):** bắt các hành vi "không xác định" của C như tràn số nguyên có dấu, dịch bit quá độ rộng, con trỏ lệch.
-- "Pass with sanitizers" nghĩa là cả 62 test chạy trên bản build có kiểm tra này mà không có lỗi bộ nhớ nào. Đây là bằng chứng mạnh hơn "chạy thử thấy được".
+- "Pass with sanitizers" nghĩa là cả 69 test chạy trên bản build có kiểm tra này mà không có lỗi bộ nhớ nào. Đây là bằng chứng mạnh hơn "chạy thử thấy được".
 
-- **Thư viện:** chỉ còn json-c. OpenSSL đã bị bỏ cùng với PBKDF2 trong lần merge mới nhất.
+- **Thư viện:** chỉ còn json-c. OpenSSL đã bị bỏ cùng với PBKDF2 trong lần merge `bde0a53`.
 
 **Nếu bị hỏi**
 
@@ -168,9 +169,9 @@ Câu mở đầu nên nói rõ ba phần sẽ trình bày: đã xây dựng th�
 **Giải thích (VI)**
 
 - **Client–server tập trung:** mọi client nói chuyện với một server duy nhất; server là nơi duy nhất quyết định ghế nào đã được đặt. Kiến trúc P2P không phù hợp vì cần một "trọng tài" cho việc phân ghế.
-- **Các bước của server TCP:** `socket()` tạo socket → `bind()` gắn vào cổng (mặc định 3636, demo dùng 43636) trên mọi địa chỉ (`INADDR_ANY`) → `listen()` chuyển sang chế độ chờ kết nối → `accept()` lấy từng kết nối mới ra, mỗi kết nối là một file descriptor (fd) riêng.
+- **Các bước của server TCP:** `socket()` tạo socket → `bind()` gắn vào cổng (mặc định 123, cần quyền root; demo dùng 43636) trên mọi địa chỉ (`INADDR_ANY`) → `listen()` chuyển sang chế độ chờ kết nối → `accept()` lấy từng kết nối mới ra, mỗi kết nối là một file descriptor (fd) riêng.
 - **SO_REUSEADDR:** cho phép khởi động lại server ngay trên cổng cũ, không phải chờ các kết nối cũ ở trạng thái TIME_WAIT hết hạn.
-- **Thread-per-client:** mỗi client có một luồng riêng. Ưu điểm: code tuần tự, dễ hiểu (đọc → xử lý → trả lời). Nhược điểm: mỗi luồng tốn bộ nhớ stack, không hợp với hàng chục nghìn kết nối. Server giới hạn 100 client cùng lúc (`MAX_CLIENTS`); kết nối thứ 101 bị đóng ngay.
+- **Thread-per-client:** mỗi client có một luồng riêng. Ưu điểm: code tuần tự, dễ hiểu (đọc → xử lý → trả lời). Nhược điểm: mỗi luồng tốn bộ nhớ stack, không hợp với hàng chục nghìn kết nối. Server giới hạn 100 client cùng lúc (`MAX_CLIENTS`); kết nối thứ 101 nhận một frame `SERVER_BUSY` rồi bị đóng.
 - **Detached thread:** luồng tự giải phóng tài nguyên khi kết thúc, luồng chính không cần `pthread_join`.
 - **Session:** trạng thái gắn với một kết nối. Ở đây chỉ là `user_id` (0 nghĩa là chưa đăng nhập). Vai trò (role) không lưu trong session mà đọc lại mỗi request (slide 9).
 - **SIGPIPE:** khi ghi vào socket mà phía kia đã đóng, Linux mặc định gửi tín hiệu SIGPIPE làm chết cả process. Server bỏ qua tín hiệu này (`signal(SIGPIPE, SIG_IGN)`), nên `send()` chỉ trả lỗi EPIPE và chỉ luồng đó kết thúc.
@@ -216,11 +217,11 @@ Câu mở đầu nên nói rõ ba phần sẽ trình bày: đã xây dựng th�
 
 **Say (EN)**
 
-> All seventeen actions are in one table, with the roles allowed to call each one and the function that handles it. For every request the server does six steps. First it checks the shape of the message: a positive id, an action name and a data object. Then it looks up the action. Then it checks the role. A guest gets NOT_LOGGED_IN; a wrong role gets PERMISSION_DENIED. The important point is that the role is read again from users.json on every request, so when the admin changes a role, it takes effect on the very next request. Then the module validates every field and does the work, and the reply echoes the same id. Every request and reply is also written to the log.
+> All nineteen actions are in one table, with the roles allowed to call each one and the function that handles it. For every request the server does six steps. First it checks the shape of the message: a positive id, an action name and a data object. Then it looks up the action. Then it checks the role. A guest gets NOT_LOGGED_IN; a wrong role gets PERMISSION_DENIED. The important point is that the role is read again from users.json on every request, so when the admin changes a role, it takes effect on the very next request. Then the module validates every field and does the work, and the reply echoes the same id. Every request and reply is also written to the log.
 
 **Dịch (VI)**
 
-> Cả mười bảy action nằm trong một bảng, cùng với các vai trò được phép gọi và hàm xử lý tương ứng. Với mỗi request, server làm sáu bước. Đầu tiên nó kiểm tra hình dạng thông điệp: một id dương, một tên action và một đối tượng data. Sau đó nó tra tên action. Rồi kiểm tra vai trò. Khách chưa đăng nhập nhận NOT_LOGGED_IN; sai vai trò nhận PERMISSION_DENIED. Điểm quan trọng là vai trò được đọc lại từ users.json ở mọi request, nên khi admin đổi vai trò của ai đó, thay đổi có hiệu lực ngay từ request tiếp theo. Sau đó module kiểm tra từng trường và thực hiện công việc, và câu trả lời gửi lại đúng id đó. Mọi request và reply cũng được ghi vào log.
+> Cả mười chín action nằm trong một bảng, cùng với các vai trò được phép gọi và hàm xử lý tương ứng. Với mỗi request, server làm sáu bước. Đầu tiên nó kiểm tra hình dạng thông điệp: một id dương, một tên action và một đối tượng data. Sau đó nó tra tên action. Rồi kiểm tra vai trò. Khách chưa đăng nhập nhận NOT_LOGGED_IN; sai vai trò nhận PERMISSION_DENIED. Điểm quan trọng là vai trò được đọc lại từ users.json ở mọi request, nên khi admin đổi vai trò của ai đó, thay đổi có hiệu lực ngay từ request tiếp theo. Sau đó module kiểm tra từng trường và thực hiện công việc, và câu trả lời gửi lại đúng id đó. Mọi request và reply cũng được ghi vào log.
 
 **Giải thích (VI)**
 
@@ -229,7 +230,7 @@ Câu mở đầu nên nói rõ ba phần sẽ trình bày: đã xây dựng th�
 - **Authentication và authorization:** xác thực (anh là ai: LOGIN) khác với phân quyền (anh được làm gì: kiểm tra role mỗi request).
 - **Request id (correlation id):** client đánh số mỗi request; server trả lời kèm đúng số đó, nên client biết câu trả lời nào ứng với câu hỏi nào.
 - **Đọc lại role mỗi lần:** nếu cache role trong session, người bị hạ quyền vẫn giữ quyền cũ cho đến khi đăng nhập lại. Đọc lại trong cùng khóa với handler nên không có khoảng hở giữa lúc kiểm tra quyền và lúc thực hiện.
-- **Mã lỗi chính:** `INVALID_REQUEST` (sai định dạng), `UNKNOWN_ACTION`, `NOT_LOGGED_IN`, `PERMISSION_DENIED`, `NOT_FOUND`, `SEAT_UNAVAILABLE`, `SHOWING_CHANGED`, `SHOWING_CONFLICT`, `MESSAGE_TOO_LARGE`, `INTERNAL_ERROR`.
+- **Mã lỗi chính:** `INVALID_REQUEST` (sai định dạng), `UNKNOWN_ACTION`, `NOT_LOGGED_IN`, `PERMISSION_DENIED`, `NOT_FOUND`, `SEAT_UNAVAILABLE`, `SHOWING_CHANGED`, `SHOWING_CONFLICT`, `SHOWING_STARTED`, `TOO_MANY_ATTEMPTS`, `SERVER_BUSY`, `MESSAGE_TOO_LARGE`, `INTERNAL_ERROR`.
 
 ### Slide 10. Data files on disk
 
@@ -237,18 +238,18 @@ Câu mở đầu nên nói rõ ba phần sẽ trình bày: đã xây dựng th�
 
 **Say (EN)**
 
-> After merging our latest main branch, the data is stored in six JSON files that follow the data model from the design: movies, showings, theaters, cinemas, users and bookings. A booking row holds the user, the showing and its list of seats. Cinemas and theaters start empty; the admin adds them. For users, this build stores the password as it was sent, in plain text. The earlier PBKDF2 hashing was removed in the latest merge, and we list that as a known limit. A seat is just a label like A1, checked against the rows and columns of the theater. Our core rule is: a seat appears in at most one booking of a showing. Without a database, we keep this rule by doing the check and the write inside one lock. That is the next slide.
+> After merging our latest main branch, the data is stored in six JSON files that follow the data model from the design: movies, showings, theaters, cinemas, users and bookings. A booking row holds the user, the showing, its list of seats and a status: confirmed or cancelled. Cinemas and theaters start empty; the admin adds them. For users, this build stores the password as it was sent, in plain text. The earlier PBKDF2 hashing was removed in a merge, and we list that as a known limit. A seat is just a label like A1, checked against the rows and columns of the theater. Our core rule is: a seat has at most one confirmed booking in a showing. Without a database, we keep this rule by doing the check and the write inside one lock. That is the next slide.
 
 **Dịch (VI)**
 
-> Sau khi merge nhánh main mới nhất, dữ liệu được lưu trong sáu tệp JSON theo đúng mô hình dữ liệu trong thiết kế: phim, suất chiếu, phòng chiếu, rạp, người dùng và vé đã đặt. Một dòng booking chứa người đặt, suất chiếu và danh sách ghế. Rạp và phòng chiếu ban đầu trống; admin thêm vào. Với người dùng, bản này lưu mật khẩu đúng như khi gửi, dạng văn bản thường. Phần băm PBKDF2 trước đây đã bị bỏ trong lần merge mới nhất, và chúng em ghi nhận đó là một giới hạn. Một ghế chỉ là một nhãn như A1, được kiểm tra theo số hàng và số cột của phòng. Quy tắc cốt lõi là: một ghế chỉ thuộc tối đa một booking trong một suất chiếu. Không có cơ sở dữ liệu, chúng em giữ quy tắc này bằng cách kiểm tra và ghi bên trong cùng một khóa. Đó là slide tiếp theo.
+> Sau khi merge nhánh main mới nhất, dữ liệu được lưu trong sáu tệp JSON theo đúng mô hình dữ liệu trong thiết kế: phim, suất chiếu, phòng chiếu, rạp, người dùng và vé đã đặt. Một dòng booking chứa người đặt, suất chiếu, danh sách ghế và trạng thái: đã xác nhận hoặc đã hủy. Rạp và phòng chiếu ban đầu trống; admin thêm vào. Với người dùng, bản này lưu mật khẩu đúng như khi gửi, dạng văn bản thường. Phần băm PBKDF2 trước đây đã bị bỏ trong một lần merge, và chúng em ghi nhận đó là một giới hạn. Một ghế chỉ là một nhãn như A1, được kiểm tra theo số hàng và số cột của phòng. Quy tắc cốt lõi là: mỗi ghế có tối đa một lượt đặt đã xác nhận trong một suất chiếu. Không có cơ sở dữ liệu, chúng em giữ quy tắc này bằng cách kiểm tra và ghi bên trong cùng một khóa. Đó là slide tiếp theo.
 
 **Giải thích (VI)**
 
 - **Mật khẩu plain text:** mỗi dòng trong `users.json` có `id`, `username`, `role`, `password`. Lúc đăng nhập server so sánh bằng `strcmp`. Ai đọc được thư mục `data/` là biết mật khẩu, nên trong demo chỉ in tên trường, không in giá trị.
-- **Cách làm đúng (để trả lời nếu bị hỏi):** lưu hash một chiều chậm có salt, ví dụ PBKDF2-HMAC-SHA256 với salt ngẫu nhiên riêng cho mỗi tài khoản; lúc đăng nhập băm lại rồi so sánh. Nhánh trước đã làm vậy; lần merge `bde0a53` của nhóm bỏ đi. Đưa lại là bước tiếp theo (slide 35).
+- **Cách làm đúng (để trả lời nếu bị hỏi):** lưu hash một chiều chậm có salt, ví dụ PBKDF2-HMAC-SHA256 với salt ngẫu nhiên riêng cho mỗi tài khoản; lúc đăng nhập băm lại rồi so sánh. Nhánh trước đã làm vậy; lần merge `bde0a53` của nhóm bỏ đi. Đưa lại là bước tiếp theo (slide 36).
 - **cinemas.json / theaters.json:** server mới cài không có dòng nào; admin tạo bằng `ADD_CINEMA` (tên, địa điểm) và `ADD_THEATER` (rạp, tên phòng, 1–26 hàng, 1–20 cột).
-- **Invariant (bất biến):** điều kiện luôn phải đúng với dữ liệu, ở đây là "một ghế chỉ thuộc tối đa một booking trong một suất". Với SQL có thể dùng ràng buộc PRIMARY KEY; với tệp JSON phải tự bảo đảm bằng khóa.
+- **Invariant (bất biến):** điều kiện luôn phải đúng với dữ liệu, ở đây là "mỗi ghế có tối đa một booking `CONFIRMED` trong một suất". Booking `CANCELLED` vẫn nằm trong tệp nhưng không chiếm ghế. Với SQL có thể dùng ràng buộc PRIMARY KEY; với tệp JSON phải tự bảo đảm bằng khóa.
 
 ### Slide 11. One request = one critical section
 
@@ -307,17 +308,19 @@ Câu mở đầu nên nói rõ ba phần sẽ trình bày: đã xây dựng th�
 
 **Say (EN)**
 
-> A network server must survive bad clients. Every case in this table was triggered on purpose, by a test or in the demo. An idle client is closed after thirty minutes. A client that starts a message and never finishes it gets thirty seconds; in the demo we set ten seconds, and the server closed the socket after ten point zero seconds. Split and pipelined frames are joined correctly. A frame that is too large is rejected, but the connection stays usable. When the server runs out of file descriptors, accept fails, the error is logged, and the server keeps accepting. A client that disconnects in the middle never leaves a half booking. And if writing to disk fails, the old file stays and the client gets INTERNAL_ERROR.
+> A network server must survive bad clients. Every case in this table was triggered on purpose, by a test or in the demo. An idle client is closed after thirty minutes. A client that starts a message and never finishes it gets thirty seconds; in the demo we set ten seconds, and the server closed the socket after ten point zero seconds. Split and pipelined frames are joined correctly. A frame that is too large is rejected, but the connection stays usable. When the server runs out of file descriptors, accept fails, the error is logged, and the server keeps accepting. A client that disconnects in the middle never leaves a half booking. If writing to disk fails, the old file stays and the client gets INTERNAL_ERROR. The last three rows protect the server from abuse. Client number 101 gets a SERVER_BUSY message instead of a silent close. A client that never reads its replies is cut off. And after five wrong passwords, the same address must wait thirty seconds for that username.
 
 **Dịch (VI)**
 
-> Một server mạng phải chịu được các client xấu. Mọi trường hợp trong bảng này đều được cố ý tạo ra, bằng test hoặc trong demo. Client không hoạt động bị đóng kết nối sau ba mươi phút. Client bắt đầu gửi một thông điệp mà không bao giờ gửi xong có ba mươi giây; trong demo chúng em đặt mười giây, và server đã đóng socket sau đúng mười phẩy không giây. Các frame bị chia nhỏ hoặc gửi dồn được ghép đúng. Frame quá lớn bị từ chối nhưng kết nối vẫn dùng tiếp được. Khi server hết file descriptor, accept báo lỗi, lỗi được ghi log, và server vẫn tiếp tục nhận kết nối. Client ngắt kết nối giữa chừng không bao giờ để lại nửa booking. Và nếu ghi đĩa thất bại, tệp cũ vẫn còn và client nhận INTERNAL_ERROR.
+> Một server mạng phải chịu được các client xấu. Mọi trường hợp trong bảng này đều được cố ý tạo ra, bằng test hoặc trong demo. Client không hoạt động bị đóng kết nối sau ba mươi phút. Client bắt đầu gửi một thông điệp mà không bao giờ gửi xong có ba mươi giây; trong demo chúng em đặt mười giây, và server đã đóng socket sau đúng mười phẩy không giây. Các frame bị chia nhỏ hoặc gửi dồn được ghép đúng. Frame quá lớn bị từ chối nhưng kết nối vẫn dùng tiếp được. Khi server hết file descriptor, accept báo lỗi, lỗi được ghi log, và server vẫn tiếp tục nhận kết nối. Client ngắt kết nối giữa chừng không bao giờ để lại nửa booking. Nếu ghi đĩa thất bại, tệp cũ vẫn còn và client nhận INTERNAL_ERROR. Ba dòng cuối bảo vệ server khỏi bị lạm dụng. Client thứ 101 nhận thông báo SERVER_BUSY thay vì bị đóng trong im lặng. Client không bao giờ đọc phản hồi sẽ bị ngắt. Và sau năm lần sai mật khẩu, cùng một địa chỉ phải chờ ba mươi giây cho tên tài khoản đó.
 
 **Giải thích (VI)**
 
 - **poll():** chờ đến khi socket có dữ liệu để đọc, có thời hạn. Dùng `poll` thay vì `select` vì `select` chỉ xử lý được fd nhỏ hơn `FD_SETSIZE` (thường 1024).
 - **Idle timeout và frame timeout:** chống chiếm dụng tài nguyên. Kiểu tấn công **Slowloris** gửi rất chậm từng mẩu nhỏ để giữ kết nối mãi; nếu không có frame timeout, mỗi kết nối như vậy giữ một luồng mãi mãi. Cấu hình qua biến môi trường `TICKET_IDLE_TIMEOUT` và `TICKET_FRAME_TIMEOUT`.
 - **File descriptor (fd) và EMFILE:** mỗi socket, tệp đang mở là một fd. Mỗi process có giới hạn số fd (`ulimit -n`). Khi hết, `accept()` trả lỗi EMFILE. Server ghi log, nghỉ 100 ms để không quay vòng tốn CPU, rồi tiếp tục; các client đang kết nối không bị ảnh hưởng. Test 59 tạo đúng tình huống này.
+- **SO_SNDTIMEO:** thời hạn cho `send()`. Nếu client không đọc, bộ đệm TCP đầy và `send()` bị chặn; hết 30 giây thì `send()` trả lỗi, server ghi `SEND_FAILED` và giải phóng luồng.
+- **Brute force (dò mật khẩu):** server đếm lần sai theo cặp địa chỉ IP và username, giữ trong bộ nhớ. Sau 5 lần sai, kể cả mật khẩu đúng cũng bị từ chối trong 30 giây, nếu không việc dò vẫn tiếp tục được. Phải tính cả IP để người lạ ở máy khác không khóa được tài khoản của người dùng thật. Ngoại lệ là giao diện web: mọi trình duyệt dùng chung một bridge có cùng địa chỉ IP trong mắt server. Hạn chế: kẻ tấn công có nhiều địa chỉ IP vẫn dò được nhanh hơn, và bộ đếm mất khi khởi động lại server.
 - **Graceful degradation:** khi có lỗi, hệ thống vẫn chạy ở mức tốt nhất có thể thay vì chết hẳn.
 
 ---
@@ -434,11 +437,11 @@ Câu mở đầu nên nói rõ ba phần sẽ trình bày: đã xây dựng th�
 
 **Say (EN)**
 
-> We start the server on port 43636 with an empty data directory and open five terminals: the server, one staff client for the admin and the manager, two buyers, and an observer for shell commands. We will run eight short scenes. The data directory is empty, so there are no cinemas or rooms yet: the admin creates them in scene 1. Each one proves a part of the rubric, shown in the last column.
+> We start the server on port 43636 with an empty data directory and open five terminals: the server, one staff client for the admin and the manager, two buyers, and an observer for shell commands. We will run nine short scenes. The data directory is empty, so there are no cinemas or rooms yet: the admin creates them in scene 1. Each one proves a part of the rubric, shown in the last column.
 
 **Dịch (VI)**
 
-> Chúng em khởi động server trên cổng 43636 với thư mục dữ liệu trống và mở năm terminal: server, một client cho nhân viên dùng cho cả admin và manager, hai người mua, và một terminal quan sát để chạy lệnh shell. Chúng em sẽ chạy tám cảnh ngắn. Thư mục dữ liệu trống nên chưa có rạp hay phòng nào: admin tạo chúng ở cảnh 1. Mỗi cảnh chứng minh một phần của tiêu chí chấm điểm, ghi ở cột cuối.
+> Chúng em khởi động server trên cổng 43636 với thư mục dữ liệu trống và mở năm terminal: server, một client cho nhân viên dùng cho cả admin và manager, hai người mua, và một terminal quan sát để chạy lệnh shell. Chúng em sẽ chạy chín cảnh ngắn. Thư mục dữ liệu trống nên chưa có rạp hay phòng nào: admin tạo chúng ở cảnh 1. Mỗi cảnh chứng minh một phần của tiêu chí chấm điểm, ghi ở cột cuối.
 
 **Giải thích (VI)**
 
@@ -526,16 +529,16 @@ Client hiện menu theo vai trò: `Movie tickets | Guest` lúc đầu, `Admin (u
 
 **Say (EN)**
 
-> Buyer A cannot browse before logging in, and cannot log in before registering. register creates the account, and the client logs in with it right away. After logout, a second registration with the same name is refused. Look at the wrong password: the message is exactly the same as for an unknown user, so an attacker cannot find out which usernames exist. Search ignores case, also for Vietnamese. And the browse filters can be combined: genre, location, date and time together leave only showing 2.
+> Buyer A cannot browse before logging in, and cannot log in before registering. register creates the account, and the client logs in with it right away. After logout, a second registration with the same name is refused. Look at the wrong password: the message is exactly the same as for an unknown user, so the login reply does not say which part was wrong. After five failures, the server makes you wait thirty seconds. Search ignores case, also for Vietnamese. And the browse filters can be combined: genre, location, date and time together leave only showing 2.
 
 **Dịch (VI)**
 
-> Người mua A không thể duyệt phim khi chưa đăng nhập, và không thể đăng nhập khi chưa đăng ký. Lệnh register tạo tài khoản, và client đăng nhập bằng tài khoản đó ngay. Sau khi đăng xuất, đăng ký lần hai với cùng tên bị từ chối. Hãy nhìn trường hợp sai mật khẩu: thông báo giống hệt trường hợp tài khoản không tồn tại, nên kẻ tấn công không thể biết tên tài khoản nào có thật. Tìm kiếm không phân biệt hoa thường, kể cả tiếng Việt. Và các bộ lọc có thể kết hợp: thể loại, địa điểm, ngày và giờ cùng lúc chỉ còn lại suất 2.
+> Người mua A không thể duyệt phim khi chưa đăng nhập, và không thể đăng nhập khi chưa đăng ký. Lệnh register tạo tài khoản, và client đăng nhập bằng tài khoản đó ngay. Sau khi đăng xuất, đăng ký lần hai với cùng tên bị từ chối. Hãy nhìn trường hợp sai mật khẩu: thông báo giống hệt trường hợp tài khoản không tồn tại, nên câu trả lời không cho biết sai ở phần nào. Sau năm lần sai, server bắt chờ ba mươi giây. Tìm kiếm không phân biệt hoa thường, kể cả tiếng Việt. Và các bộ lọc có thể kết hợp: thể loại, địa điểm, ngày và giờ cùng lúc chỉ còn lại suất 2.
 
 **Giải thích (VI)**
 
 - **Tự đăng nhập sau register:** client gửi `REGISTER`, nếu OK thì tự gửi tiếp `LOGIN` với cùng tên và mật khẩu. Trace có hai cặp SEND/RECV. Phải `logout` trước khi thử register lần hai, vì người đã đăng nhập gọi REGISTER sẽ nhận `PERMISSION_DENIED`.
-- **User enumeration (dò tên tài khoản):** nếu thông báo lỗi khác nhau giữa "không có tài khoản" và "sai mật khẩu", kẻ tấn công biết được tên nào tồn tại. Server trả cùng một mã `INVALID_CREDENTIALS` cho cả hai. (Bản trước còn làm cho thời gian trả lời giống nhau bằng hàm băm và so sánh hằng thời gian; bản hiện tại so sánh bằng `strcmp`.)
+- **User enumeration (dò tên tài khoản):** nếu thông báo lỗi khác nhau giữa "không có tài khoản" và "sai mật khẩu", kẻ tấn công biết được tên nào tồn tại. `LOGIN` trả cùng một mã `INVALID_CREDENTIALS` cho cả hai. Nhưng `REGISTER` vẫn báo `USERNAME_TAKEN`, nên **đừng nói là hoàn toàn không dò được tên**. Nhiều hệ thống thật cũng chấp nhận điều này vì người dùng cần biết tên đã có người dùng. (Bản trước còn làm cho thời gian trả lời giống nhau bằng hàm băm và so sánh hằng thời gian; bản hiện tại so sánh bằng `strcmp`.)
 - Slide chỉ giữ bộ lọc kết hợp cho gọn; trong demo trực tiếp vẫn chạy `browse location="Hanoi"` và `browse time=19:30` như `docs/DEMO.md`.
 
 ### Slide 26. Scene 3 · Buyer: seat map and multi-seat booking
@@ -633,7 +636,7 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 - **nc (netcat):** công cụ gửi/nhận byte thô qua TCP. Dùng nó chứng tỏ server tuân theo giao thức chứ không phụ thuộc vào client của nhóm.
 - **/dev/tcp/host/port:** tính năng của bash, mở kết nối TCP như mở một tệp; dùng để gửi từng mảnh có kiểm soát thời gian.
 - `"id":null` trong câu trả lời cho dòng không phải JSON: server không đọc được id nên không thể trả id gốc.
-- `real 0m10.012s`: lệnh `cat` kết thúc đúng lúc server đóng kết nối, sau 10 giây.
+- `real 0m10.003s`: lệnh `cat` kết thúc đúng lúc server đóng kết nối, sau 10 giây.
 
 ### Slide 32. Scene 8 · Logs and data survive a restart
 
@@ -641,24 +644,49 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 
 **Say (EN)**
 
-> Last scene. The log file on disk has every request and reply; note that the password is replaced by "redacted". It also records the timeout from the previous scene. The JSON files can be read directly: four bookings, two movies and four users. For users we print only the field names, because this build stores the password itself. Finally, I stop the server with Ctrl+C and start it again. Buyer A logs in and sees exactly the same seat map. The data survived the restart.
+> Next, the log and the data files. The log file on disk has every request and reply; note that the password is replaced by "redacted". It also records the timeout from the previous scene. The JSON files can be read directly: four bookings, two movies and four users. For users we print only the field names, because this build stores the password itself. Finally, I stop the server with Ctrl+C and start it again. Buyer A logs in and sees exactly the same seat map. The data survived the restart.
 
 **Dịch (VI)**
 
-> Cảnh cuối. Tệp log trên đĩa có mọi request và reply; lưu ý mật khẩu được thay bằng "redacted". Nó cũng ghi lại lần timeout ở cảnh trước. Các tệp JSON có thể đọc trực tiếp: bốn booking, hai phim và bốn người dùng. Với người dùng, chúng em chỉ in tên các trường, vì bản này lưu chính mật khẩu. Cuối cùng, em dừng server bằng Ctrl+C rồi khởi động lại. Người mua A đăng nhập và thấy đúng sơ đồ ghế như cũ. Dữ liệu vẫn còn sau khi khởi động lại.
+> Tiếp theo là log và các tệp dữ liệu. Tệp log trên đĩa có mọi request và reply; lưu ý mật khẩu được thay bằng "redacted". Nó cũng ghi lại lần timeout ở cảnh trước. Các tệp JSON có thể đọc trực tiếp: bốn booking, hai phim và bốn người dùng. Với người dùng, chúng em chỉ in tên các trường, vì bản này lưu chính mật khẩu. Cuối cùng, em dừng server bằng Ctrl+C rồi khởi động lại. Người mua A đăng nhập và thấy đúng sơ đồ ghế như cũ. Dữ liệu vẫn còn sau khi khởi động lại.
 
 **Giải thích (VI)**
 
 - **Persistence (tính bền vững):** dữ liệu vẫn còn sau khi chương trình tắt. Có được nhờ mỗi thay đổi được ghi xuống đĩa (fsync) trước khi trả lời client.
 - Tài khoản và vé vẫn còn nhưng session thì không: client phải đăng nhập lại, vì session chỉ nằm trong bộ nhớ của kết nối.
 
+### Slide 33. Scene 9 · Buyer: booking history and cancel
+
+![Slide 33](presentation-slides/s33.png)
+
+**Say (EN)**
+
+> Last scene. After the restart, buyer A lists the bookings of this account. Booking 2 belongs to buyer B, so it is not in the list. If buyer A tries to cancel it, the answer is NOT_FOUND, the same as for a booking that does not exist. Then buyer A cancels booking 4. It stays in the history as CANCELLED, and seat C1 is free again. In scene 4 the manager could not move a showing with bookings. Showing 3 has no confirmed booking any more, so now it works. And a showing in 1999 is refused, because a showing must start in the future.
+
+**Dịch (VI)**
+
+> Cảnh cuối. Sau khi khởi động lại, người mua A liệt kê các lượt đặt của tài khoản này. Lượt đặt 2 là của người mua B nên không có trong danh sách. Nếu người mua A thử hủy nó, câu trả lời là NOT_FOUND, giống như với một lượt đặt không tồn tại. Sau đó người mua A hủy lượt đặt 4. Nó vẫn nằm trong lịch sử với trạng thái CANCELLED, và ghế C1 trống trở lại. Ở cảnh 4, manager không dời được suất đã có vé. Giờ suất 3 không còn lượt đặt nào được xác nhận, nên dời được. Và một suất vào năm 1999 bị từ chối, vì suất chiếu phải bắt đầu trong tương lai.
+
+**Giải thích (VI)**
+
+- **Vì sao trả NOT_FOUND chứ không phải PERMISSION_DENIED:** trả "không có quyền" sẽ cho người lạ biết lượt đặt đó có thật. Lỗi truy cập dữ liệu của người khác bằng cách đổi số ID gọi là **IDOR** (insecure direct object reference); ở đây server luôn so `user_id` của lượt đặt với phiên.
+- **Soft delete (xóa mềm):** không xóa bản ghi mà đổi trạng thái. Giữ được lịch sử và không dùng lại ID cũ.
+- **Idempotent (lặp lại không đổi kết quả):** gửi lại lệnh hủy cùng ID vẫn trả thành công. Nếu client mất phản hồi, gửi lại vẫn an toàn.
+- Hủy cả lượt đặt, không hủy từng ghế. Suất đã bắt đầu thì không đặt và không hủy được nữa: `SHOWING_STARTED`.
+- Hai action này là phần nhóm làm thêm ngoài đề bài.
+
+**Nếu bị hỏi**
+
+- *Why can a buyer not cancel after the showing has started?* "The seat has already been used or wasted, so freeing it makes no sense. The server compares the start time with its own clock."
+  - *Dịch:* Ghế đã được dùng hoặc đã bỏ phí, nên mở lại không còn ý nghĩa. Server so giờ chiếu với đồng hồ của chính nó.
+
 ---
 
 ## V. Testing & results
 
-### Slide 33. Divider "Testing & results"
+### Slide 34. Divider "Testing & results"
 
-![Slide 33](presentation-slides/s33.png)
+![Slide 34](presentation-slides/s34.png)
 
 **Say (EN)**
 
@@ -668,17 +696,17 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 
 > Cuối cùng là phần kiểm thử và kết quả.
 
-### Slide 34. Automated tests mapped to the rubric
+### Slide 35. Automated tests mapped to the rubric
 
-![Slide 34](presentation-slides/s34.png)
+![Slide 35](presentation-slides/s35.png)
 
 **Say (EN)**
 
-> Every rubric item is covered by automated tests. The test suite is written in Python. It starts the real server and the real client and talks to them over TCP. Each test uses its own data directory, log and port, so tests never affect each other. Test 38 runs the whole demo for all three roles through the real CLI. Tests 48 to 60 were added for the raw trace, file locking, timeouts and running out of file descriptors, and tests 61 and 62 for the admin's cinemas and theaters.
+> Every rubric item is covered by automated tests. The test suite is written in Python. It starts the real server and the real client and talks to them over TCP. Each test uses its own data directory, log and port, so tests never affect each other. Test 38 runs the whole demo for all three roles through the real CLI. Tests 48 to 60 were added for the raw trace, file locking, timeouts and running out of file descriptors, tests 61 to 64 for cinemas, theaters and cancelling a booking, and tests 65 to 69 for past showings, password guessing, a full server and clients that misbehave.
 
 **Dịch (VI)**
 
-> Mọi tiêu chí chấm điểm đều được bao phủ bởi test tự động. Bộ test viết bằng Python. Nó khởi động server và client thật, rồi giao tiếp với chúng qua TCP. Mỗi test dùng thư mục dữ liệu, tệp log và cổng riêng, nên các test không bao giờ ảnh hưởng nhau. Test 38 chạy toàn bộ kịch bản demo cho cả ba vai trò qua CLI thật. Các test từ 48 đến 60 được thêm cho trace thô, khóa tệp, thời hạn chờ và tình huống hết file descriptor, còn test 61 và 62 cho phần rạp và phòng chiếu của admin.
+> Mọi tiêu chí chấm điểm đều được bao phủ bởi test tự động. Bộ test viết bằng Python. Nó khởi động server và client thật, rồi giao tiếp với chúng qua TCP. Mỗi test dùng thư mục dữ liệu, tệp log và cổng riêng, nên các test không bao giờ ảnh hưởng nhau. Test 38 chạy toàn bộ kịch bản demo cho cả ba vai trò qua CLI thật. Các test từ 48 đến 60 được thêm cho trace thô, khóa tệp, thời hạn chờ và tình huống hết file descriptor, test 61 đến 64 cho rạp, phòng chiếu và hủy vé, còn test 65 đến 69 cho suất trong quá khứ, dò mật khẩu, server hết chỗ và client cư xử sai.
 
 **Giải thích (VI)**
 
@@ -686,17 +714,17 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 - **Test isolation:** mỗi test một thư mục dữ liệu, một cổng riêng, nên kết quả không phụ thuộc thứ tự chạy.
 - Chi tiết đầu vào và kết quả mong đợi của từng ca có trong `tests/TEST_CASES.md`.
 
-### Slide 35. Results, known limits and next steps
+### Slide 36. Results, known limits and next steps
 
-![Slide 35](presentation-slides/s35.png)
+![Slide 36](presentation-slides/s36.png)
 
 **Say (EN)**
 
-> The results. All 62 tests pass in about 8 seconds, also with the sanitizers. In our recorded demo script, all 76 expected results matched, including the race with exactly one winner. We also want to be honest about the limits. The server still accepts showtimes in the past. Since the latest merge, passwords are stored as plain text. And with one global lock, requests wait in line. Our next steps are: reject showtimes in the past, hash passwords again with PBKDF2 and a salt, and test with two machines on a real network. The live demo plan at the bottom is what we just showed.
+> The results. All 69 tests pass in about 10 seconds, also with the sanitizers. In our recorded demo script, all 86 expected results matched, including the race with exactly one winner. We also want to be honest about the limits. The connection is not encrypted. Passwords are stored as plain text. And with one global lock, requests wait in line. Our next steps are: encrypt the connection with TLS, hash passwords again with PBKDF2 and a salt, and test with two machines on a real network. The live demo plan at the bottom is what we just showed.
 
 **Dịch (VI)**
 
-> Kết quả. Cả 62 test đều đạt trong khoảng 8 giây, kể cả với các sanitizer. Trong kịch bản demo đã ghi lại, cả 76 kết quả mong đợi đều khớp, gồm cả cuộc tranh ghế với đúng một người thắng. Chúng em cũng muốn nói thẳng về các giới hạn. Server vẫn chấp nhận suất chiếu trong quá khứ. Từ lần merge mới nhất, mật khẩu được lưu dạng văn bản thường. Và với một khóa toàn cục, các request phải xếp hàng. Bước tiếp theo của chúng em là: từ chối suất chiếu trong quá khứ, băm mật khẩu lại bằng PBKDF2 có salt, và thử nghiệm với hai máy trên mạng thật. Kế hoạch demo ở dưới cùng chính là những gì chúng em vừa trình bày.
+> Kết quả. Cả 69 test đều đạt trong khoảng 10 giây, kể cả với các sanitizer. Trong kịch bản demo đã ghi lại, cả 86 kết quả mong đợi đều khớp, gồm cả cuộc tranh ghế với đúng một người thắng. Chúng em cũng muốn nói thẳng về các giới hạn. Kết nối chưa được mã hóa. Mật khẩu được lưu dạng văn bản thường. Và với một khóa toàn cục, các request phải xếp hàng. Bước tiếp theo của chúng em là: mã hóa kết nối bằng TLS, băm mật khẩu lại bằng PBKDF2 có salt, và thử nghiệm với hai máy trên mạng thật. Kế hoạch demo ở dưới cùng chính là những gì chúng em vừa trình bày.
 
 **Giải thích (VI)**
 
@@ -704,9 +732,9 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 - Nói thẳng các giới hạn đã biết thường được đánh giá cao hơn là che giấu; nó cho thấy nhóm hiểu hệ thống của mình.
 - **Tại sao chưa chạy trên hai máy:** server bind `INADDR_ANY` nên về nguyên tắc nhận kết nối từ máy khác, nhưng nhóm chưa kiểm tra thực tế (tường lửa, địa chỉ IP trong mạng LAN). Chỉ nói "đã kiểm tra" khi nhóm đã thật sự thử.
 
-### Slide 36. Thank you
+### Slide 37. Thank you
 
-![Slide 36](presentation-slides/s36.png)
+![Slide 37](presentation-slides/s37.png)
 
 **Say (EN)**
 
@@ -724,7 +752,7 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 | --- | --- | --- |
 | Socket | Điểm cuối của một kết nối mạng, chương trình đọc/ghi như một tệp | Client gọi `socket()` + `connect()`; server gọi `socket()`, `bind()`, `listen()`, `accept()` |
 | File descriptor (fd) | Số nguyên đại diện cho một tệp hoặc socket đang mở | `fd=7`, `fd=8` trong trace để phân biệt client |
-| Port | Số hiệu để phân biệt dịch vụ trên một máy | Mặc định 3636, demo dùng 43636 |
+| Port | Số hiệu để phân biệt dịch vụ trên một máy | Mặc định 123, demo dùng 43636 |
 | TCP byte stream | TCP truyền dòng byte đúng thứ tự, không giữ ranh giới thông điệp | Lý do cần framing bằng LF |
 | Framing | Quy ước tách dòng byte thành từng thông điệp | Một đối tượng JSON + LF, tối đa 4096 byte |
 | JSON Lines | Mỗi dòng là một đối tượng JSON | Định dạng giao thức |
@@ -742,7 +770,7 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 | Atomicity / all or nothing | Thao tác hoặc thành công trọn vẹn hoặc không để lại gì | Đặt nhiều ghế, thêm nhiều suất |
 | Optimistic concurrency control | Không khóa lúc xem, kiểm tra phiên bản lúc ghi | `expected_showing` → `SHOWING_CHANGED` |
 | Stale data | Dữ liệu client đang hiển thị đã cũ | Sơ đồ ghế cũ ở cảnh 6 |
-| Invariant | Điều kiện luôn đúng với dữ liệu | Một ghế thuộc tối đa một booking mỗi suất |
+| Invariant | Điều kiện luôn đúng với dữ liệu | Mỗi ghế có tối đa một booking `CONFIRMED` mỗi suất |
 | Serialization (xử lý tuần tự) | Các request được xử lý lần lượt từng cái | Hệ quả của khóa toàn cục |
 | Session | Trạng thái gắn với một kết nối | `user_id` của người đăng nhập |
 | Authentication / Authorization | Xác thực danh tính / kiểm tra quyền | LOGIN / role mask mỗi request |
@@ -750,7 +778,7 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 | Correlation id | Số định danh để ghép request với reply | Trường `id` |
 | Plain text password | Mật khẩu lưu nguyên văn, ai đọc tệp cũng thấy | Trường `password` trong `users.json` (giới hạn hiện tại) |
 | Hash / PBKDF2 + salt | Hàm băm một chiều cố ý chậm, trộn chuỗi ngẫu nhiên riêng mỗi tài khoản | Bước tiếp theo, bản trước đã có |
-| User enumeration | Dò xem tên tài khoản nào tồn tại | Cùng một lỗi `INVALID_CREDENTIALS` |
+| User enumeration | Dò xem tên tài khoản nào tồn tại | `LOGIN` trả cùng một lỗi; `REGISTER` vẫn báo `USERNAME_TAKEN` |
 | Timing attack | Suy ra bí mật từ thời gian xử lý | Bản hiện tại so sánh bằng `strcmp`, chưa chống |
 | poll() | Chờ fd sẵn sàng, có thời hạn | Idle 30 phút, frame 30 giây |
 | Slowloris | Tấn công giữ kết nối bằng cách gửi rất chậm | Chống bằng frame timeout |
@@ -759,7 +787,7 @@ Slide này là bằng chứng trực quan cho slide 11: hai BOOK_TICKETS đến 
 | SO_REUSEADDR | Tùy chọn cho phép bind lại cổng ngay | Khởi động lại server không phải chờ |
 | TIME_WAIT | Trạng thái chờ của TCP sau khi đóng kết nối | Lý do cần SO_REUSEADDR |
 | UTF-8 / `\uXXXX` | Mã hóa Unicode nhiều byte / dạng thoát ký tự trong JSON | Tên phim tiếng Việt |
-| ASan / UBSan | Công cụ bắt lỗi bộ nhớ / hành vi không xác định lúc chạy | 62/62 test sạch |
+| ASan / UBSan | Công cụ bắt lỗi bộ nhớ / hành vi không xác định lúc chạy | 69/69 test sạch |
 | Integration test | Test toàn hệ thống qua giao diện thật | Python gọi binary thật qua TCP |
 | Redaction | Che dữ liệu nhạy cảm | `<redacted>` trong `server.log` |
 | Persistence | Dữ liệu còn sau khi tắt chương trình | Cảnh 8, khởi động lại server |
@@ -816,11 +844,11 @@ Ghi chú trung thực: code fsync tệp dữ liệu nhưng không fsync thư m�
 
 **6. Are passwords safe?**
 
-> Not yet. Since the latest merge, users.json stores the password as plain text, and the protocol is plain TCP, so passwords are not encrypted on the wire either. Our earlier branch stored a PBKDF2 hash with a random salt; bringing that back is a next step, and a real deployment would also add TLS.
+> Not yet. users.json stores the password as plain text, and the protocol is plain TCP, so passwords are not encrypted on the wire either. Our earlier branch stored a PBKDF2 hash with a random salt; bringing that back is a next step, and a real deployment would also add TLS.
 
 **Dịch (VI)**
 
-> Chưa. Từ lần merge mới nhất, users.json lưu mật khẩu dạng văn bản thường, và giao thức là TCP thuần nên trên đường truyền mật khẩu cũng không được mã hóa. Nhánh trước của chúng em lưu hash PBKDF2 với salt ngẫu nhiên; đưa lại phần đó là bước tiếp theo, và khi triển khai thật sẽ thêm TLS.
+> Chưa. users.json lưu mật khẩu dạng văn bản thường, và giao thức là TCP thuần nên trên đường truyền mật khẩu cũng không được mã hóa. Nhánh trước của chúng em lưu hash PBKDF2 với salt ngẫu nhiên; đưa lại phần đó là bước tiếp theo, và khi triển khai thật sẽ thêm TLS.
 
 Đây là hai giới hạn thật: lưu trữ và đường truyền đều chưa bảo vệ mật khẩu. Nên chủ động nói ra. Log vẫn che mật khẩu bằng `<redacted>`.
 
@@ -842,11 +870,11 @@ Ghi chú trung thực: code fsync tệp dữ liệu nhưng không fsync thư m�
 
 **9. How many clients can connect?**
 
-> Up to 100 at the same time. That is a constant in the code; the 101st connection is closed immediately. We also handle running out of file descriptors without stopping the server.
+> Up to 100 at the same time. That is a constant in the code; the next connection gets a SERVER_BUSY message and is closed, and the clients that are already connected are not affected. We also handle running out of file descriptors without stopping the server.
 
 **Dịch (VI)**
 
-> Tối đa 100 client cùng lúc. Đó là một hằng số trong code; kết nối thứ 101 bị đóng ngay lập tức. Chúng em cũng xử lý tình huống hết file descriptor mà không làm dừng server.
+> Tối đa 100 client cùng lúc. Đó là một hằng số trong code; kết nối tiếp theo nhận thông báo SERVER_BUSY rồi bị đóng, còn các client đang kết nối không bị ảnh hưởng. Chúng em cũng xử lý tình huống hết file descriptor mà không làm dừng server.
 
 **10. How does the client show the seat map?**
 
@@ -897,6 +925,30 @@ Nhóm cần thống nhất câu trả lời với thành viên đã đổi trư�
 **Dịch (VI)**
 
 > Môn học yêu cầu ghi log mọi thông điệp gửi và nhận. In ra đúng các byte, ngay trước khi gửi và ngay sau khi nhận, là bằng chứng mạnh nhất rằng client và server thật sự nói chuyện theo giao thức. Có thể tắt bằng TICKET_TRACE=0.
+
+**16. Can someone guess a password by trying many times?**
+
+> Not quickly. After five wrong passwords, the same address has to wait thirty seconds for that username, even with the right password. An attacker with many addresses could still try more, so a real system would add stronger limits.
+
+**Dịch (VI)**
+
+> Không thể dò nhanh. Sau năm lần sai mật khẩu, cùng một địa chỉ phải chờ ba mươi giây cho tên tài khoản đó, kể cả khi nhập đúng. Kẻ tấn công có nhiều địa chỉ vẫn thử được nhiều hơn, nên hệ thống thật cần giới hạn mạnh hơn.
+
+**17. The reply to a booking is lost. Does the buyer have a ticket?**
+
+> The server saves the booking before it replies, so the booking may exist. The buyer logs in again and types bookings to check. Sending the same booking again is safe: the seats are taken, so it returns SEAT_UNAVAILABLE and never books twice.
+
+**Dịch (VI)**
+
+> Server lưu lượt đặt trước khi trả lời, nên lượt đặt có thể đã tồn tại. Người mua đăng nhập lại và gõ bookings để kiểm tra. Gửi lại đúng lượt đặt đó vẫn an toàn: ghế đã có người, nên server trả SEAT_UNAVAILABLE và không bao giờ đặt hai lần.
+
+**18. Can one buyer take every seat?**
+
+> One request is limited to ten seats, but there is no limit on the number of requests, so yes. A real system would limit seats per account and ask for payment. We did not add that rule because the assignment does not ask for it.
+
+**Dịch (VI)**
+
+> Mỗi request giới hạn mười ghế, nhưng không giới hạn số request, nên câu trả lời là có. Hệ thống thật sẽ giới hạn số ghế mỗi tài khoản và yêu cầu thanh toán. Chúng em chưa thêm quy tắc này vì đề bài không yêu cầu.
 
 ## Câu nói hữu ích khi thuyết trình
 

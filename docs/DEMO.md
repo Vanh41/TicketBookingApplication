@@ -1,6 +1,6 @@
 # Kịch bản demo
 
-Kịch bản chạy trên một máy, trong WSL Ubuntu hoặc Linux, với năm terminal mở từ thư mục dự án. Phần chính mất khoảng 10 phút. Các cảnh đánh dấu *tùy chọn* dùng khi còn thời gian hoặc khi giảng viên hỏi thêm. Mỗi cảnh có lệnh gõ nguyên văn và kết quả mong đợi. Ghi kết quả thực tế vào [kịch bản kiểm thử](../tests/DEMO_TEST_PLAN.md).
+Kịch bản chạy trên một máy, trong WSL Ubuntu hoặc Linux, với năm terminal mở từ thư mục dự án. Phần chính mất khoảng 11 phút. Các cảnh đánh dấu *tùy chọn* dùng khi còn thời gian hoặc khi giảng viên hỏi thêm. Mỗi cảnh có lệnh gõ nguyên văn và kết quả mong đợi. Ghi kết quả thực tế vào [kịch bản kiểm thử](../tests/DEMO_TEST_PLAN.md).
 
 Gõ lệnh đúng thứ tự trong tài liệu. ID của user, suất chiếu và mã đặt chỗ phụ thuộc vào thứ tự đó. Nếu server trả ID khác, dùng ID thực tế cho các bước sau.
 
@@ -168,7 +168,7 @@ seats 2
 | `register buyer_a` | Client gửi `REGISTER` rồi tự gửi `LOGIN`: `Created user #4.`, `Logged in as BUYER (user #4).` và `Account created successfully.` |
 | `logout` | `Logged out.` |
 | `register buyer_a` lần hai | `USERNAME_TAKEN: That username already exists.` |
-| `login buyer_a` sai mật khẩu | `INVALID_CREDENTIALS: Invalid username or password.` Thông báo giống hệt trường hợp tài khoản không tồn tại, nên không dò được tên tài khoản. |
+| `login buyer_a` sai mật khẩu | `INVALID_CREDENTIALS: Invalid username or password.` Thông báo giống hệt trường hợp tài khoản không tồn tại, nên `LOGIN` không cho biết username nào có thật. `REGISTER` thì vẫn báo `USERNAME_TAKEN`. |
 | `login buyer_a` đúng mật khẩu | `Logged in as BUYER (user #4).` |
 | `search "đẠI dƯƠNG"` | `#1 Đại Dương \| Phiêu lưu \| 120 min` |
 | `search "khong co phim nay"` | `No movies found.` |
@@ -243,7 +243,7 @@ seats 1
 
 Kết quả mong đợi: hàng B có đúng hai ghế `XX`, B1 và B2 hoặc B2 và B3, tùy người thắng. Không có ghế nào của bên thua bị giữ lại.
 
-Cách giải thích: mỗi worker phải giữ mutex dữ liệu (và `flock` trên `data/.tickets.lock`) trong suốt bước đọc, kiểm tra và ghi. Worker vào sau đọc được lượt vừa lưu, thấy B2 đã có người đặt và trả `SEAT_UNAVAILABLE` trước khi ghi bất cứ ghế nào. Lượt thắng được lưu bằng cách ghi `bookings.json` ra tệp tạm rồi `rename()`, nên tệp không bao giờ ở trạng thái ghi dở. Ca tự động 33 và 51 đồng bộ thời điểm gửi chính xác hơn và còn kiểm tra các tệp JSON. Có thể chạy chúng ở cảnh 9.
+Cách giải thích: mỗi worker phải giữ mutex dữ liệu (và `flock` trên `data/.tickets.lock`) trong suốt bước đọc, kiểm tra và ghi. Worker vào sau đọc được lượt vừa lưu, thấy B2 đã có người đặt và trả `SEAT_UNAVAILABLE` trước khi ghi bất cứ ghế nào. Lượt thắng được lưu bằng cách ghi `bookings.json` ra tệp tạm rồi `rename()`, nên tệp không bao giờ ở trạng thái ghi dở. Ca tự động 33 và 51 đồng bộ thời điểm gửi chính xác hơn và còn kiểm tra các tệp JSON. Có thể chạy chúng ở cảnh 11.
 
 ## Cảnh 6. Sơ đồ ghế cũ sau khi Manager đổi lịch (khoảng 1 phút)
 
@@ -371,7 +371,58 @@ seats 2
 
 Kết quả mong đợi: `Logged in as BUYER (user #4).` Sơ đồ suất #2 vẫn có A1, A2 và B1 là `XX`.
 
-## Cảnh 9 (tùy chọn). Chạy ca kiểm thử tự động
+## Cảnh 9. Xem lịch sử và hủy vé (khoảng 1 phút)
+
+Ý chính cần nói: Buyer chỉ thấy và chỉ hủy được vé của mình. Hủy vé không xóa bản ghi: lượt đặt chuyển sang `CANCELLED`, ghế mở lại, và Manager sửa được suất khi không còn vé nào.
+
+Tiếp tục trên client Buyer A vừa đăng nhập lại:
+
+<!-- replay: client buyer_a_new -->
+```text
+cinemas
+bookings
+cancel-booking 2
+cancel-booking 4
+bookings
+seats 3
+```
+
+| Lệnh | Kết quả mong đợi |
+| --- | --- |
+| `cinemas` | Hai rạp: #1 Cinema Hanoi, #2 Cinema Da Nang. |
+| `bookings` lần đầu | Lượt #1 (ghế A1, A2) và #4 (ghế C1), đều `CONFIRMED`. Có thêm lượt #3 nếu Buyer A thắng ở cảnh 5. Lượt #2 của Buyer B không xuất hiện. |
+| `cancel-booking 2` | `NOT_FOUND: Booking not found.` Vé của người khác được trả lời giống như vé không tồn tại. |
+| `cancel-booking 4` | `Booking #4 cancelled.` |
+| `bookings` lần hai | Lượt #4 vẫn còn trong lịch sử với trạng thái `CANCELLED`. |
+| `seats 3` | C1 trống trở lại. |
+
+Mở lại một client ở terminal 2 cho Manager:
+
+<!-- replay: client staff_new -->
+```text
+login manager Manager1234
+update-showing 3 starts_at="2030-01-15 20:00"
+add-showing 1 1 "1999-12-29 20:30"
+```
+
+| Lệnh | Kết quả mong đợi |
+| --- | --- |
+| `update-showing 3 ...` | `Showing #3 updated to theater #1 at 2030-01-15 20:00.` Suất #3 không còn vé nên sửa được. |
+| Suất năm 1999 | `INVALID_REQUEST: A showing must start in the future.` |
+
+## Cảnh 10 (tùy chọn). Chặn dò mật khẩu
+
+Ở terminal 5, gửi sáu lần đăng nhập sai liên tiếp. Dùng một username không có thật để không khóa tài khoản đang demo.
+
+<!-- replay: bash -->
+```bash
+for i in 1 2 3 4 5 6; do echo "login khach_la SaiMatKhau$i"; done |
+  TICKET_TRACE=0 ./bin/client 127.0.0.1 43636 | grep -oE '(INVALID|TOO)_[A-Z_]+: .*'
+```
+
+Kết quả mong đợi: năm dòng `INVALID_CREDENTIALS: Invalid username or password.` rồi một dòng `TOO_MANY_ATTEMPTS: Too many failed logins. Try again in 30 seconds.` Số giây có thể là 29. Bộ đếm tính theo cặp địa chỉ IP và username, nên tài khoản khác không bị ảnh hưởng. Khi demo trên một máy, mọi client có chung địa chỉ `127.0.0.1`.
+
+## Cảnh 11 (tùy chọn). Chạy ca kiểm thử tự động
 
 Dùng khi giảng viên hỏi về xử lý đồng thời, lỗi `accept()` hoặc timeout. Chạy từ thư mục dự án, server demo không cần dừng vì mỗi ca tự dùng cổng riêng.
 
@@ -390,7 +441,7 @@ Kết quả mong đợi: `Ran 4 tests` và `OK`, mất khoảng 10 giây.
 - Ca 59 giới hạn số file descriptor của server để `accept()` lỗi `EMFILE`, rồi kiểm tra server vẫn nhận kết nối sau đó.
 - Ca 60 kiểm tra thời hạn đọc của phiên rảnh và frame gửi dở.
 
-Chạy toàn bộ 64 ca bằng `make test`, mất khoảng 10 giây.
+Chạy toàn bộ 69 ca bằng `make test`, mất khoảng 10 giây.
 
 ## Demo trên hai máy (chưa kiểm tra)
 
@@ -410,5 +461,8 @@ Nếu không kịp chuẩn bị, demo trên một máy vẫn chạy đủ các c
 | Server báo `Permission denied` khi chạy không kèm cổng | Cổng mặc định là 123, dưới 1024 nên Linux chỉ cho root dùng. Luôn truyền cổng, ví dụ `43636`. |
 | `add-showing` trả `NOT_FOUND: Theater not found.` | Chưa tạo rạp và phòng. Chạy các lệnh `add-cinema` và `add-theater` của cảnh 1 bằng tài khoản Admin. |
 | Client in `Connection closed` | Server đã dừng hoặc đã đóng phiên rảnh quá 30 phút. Chạy lại client rồi đăng nhập lại. |
+| Client in `SERVER_BUSY` | Server đang giữ đủ 100 kết nối. Đóng bớt client rồi chạy lại. |
+| Đăng nhập trả `TOO_MANY_ATTEMPTS` | Đã nhập sai mật khẩu của tài khoản đó 5 lần. Chờ 30 giây kể từ lần sai cuối rồi đăng nhập lại. |
+| Mọi client đứng im | Terminal server đang bị tạm dừng, thường do bấm Ctrl+S hoặc bôi đen chữ. Bấm Ctrl+Q hoặc Esc ở terminal đó. |
 | ID khác với tài liệu | Có lệnh chạy sai thứ tự hoặc thư mục dữ liệu không mới. Dùng ID thực tế, hoặc làm lại phần chuẩn bị với thư mục mới. |
 | `nc: command not found` | Cài bằng `sudo apt install netcat-openbsd`, hoặc bỏ qua lệnh đầu của cảnh 7. Hai lệnh `/dev/tcp` vẫn chạy được. |

@@ -1,5 +1,7 @@
 # Báo cáo chạy demo và kiểm chứng
 
+> Báo cáo này mô tả lượt chạy ngày 15/12/2026. Thư mục `logs/cli` đã được ghi lại ngày 22/12/2026 với kịch bản mới (86/86 kết quả khớp), nên số liệu trong đó khác các bảng dưới đây.
+
 Báo cáo này ghi lại một lượt chạy đầy đủ kịch bản trong [docs/DEMO.md](../DEMO.md) bằng CLI, rồi chạy các luồng tương ứng trên giao diện web, trên cùng server và cùng thư mục dữ liệu. Mọi output, ảnh và số liệu dưới đây đều lấy từ lượt chạy thật ngày 15/12/2026 trong WSL Ubuntu.
 
 Lượt chạy dùng nhánh `trace-and-docs-sync` sau khi merge commit `a3833ce` của `main`: server lưu dữ liệu trong 6 tệp JSON dưới `data/`, không còn SQLite. Bản báo cáo trước đó, chạy trên bản SQLite, đã được thay bằng bản này.

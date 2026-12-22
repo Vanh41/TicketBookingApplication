@@ -19,7 +19,7 @@ Tám điểm thuộc Sales Manager và Admin. Buyer còn có chức năng xem r�
 
 ## 2. Dữ liệu dùng để demo
 
-Các bảng dưới đây ghi nhận dữ liệu dự án tại thời điểm soạn tài liệu. Khi demo nhiều lần, sử dụng ID thực tế server trả về và kiểm tra ghế còn trống trước khi đặt.
+Script `scripts/buyer_demo_data.py` tạo đúng dữ liệu trong các bảng dưới đây vào một thư mục mới, xem phần 3. Khi demo nhiều lần, sử dụng ID thực tế server trả về và kiểm tra ghế còn trống trước khi đặt.
 
 ### Rạp phim
 
@@ -64,7 +64,7 @@ Các bảng dưới đây ghi nhận dữ liệu dự án tại thời điểm s
 |          5 |        4 |          5 | Inside Out      | Hai Phong    | 2030-01-16 16:00 |
 |          6 |        5 |          6 | The Conjuring   | Can Tho      | 2030-01-16 20:30 |
 
-Booking #1 thuộc Buyer `user` (user ID 3), đặt các ghế A1–A4 trong suất #1. Suất #3 hiện có sơ đồ 4×8 và chưa có ghế đã đặt. Kịch bản chính chọn suất #3 để chứng minh được đầy đủ quá trình xem ghế trống, đặt nhiều ghế và kiểm tra lại sơ đồ.
+Suất #1 cố ý nằm trong quá khứ để minh họa lỗi `SHOWING_STARTED`. Booking #1 thuộc Buyer `user` (user ID 3), đặt các ghế A1–A4 trong suất #1. Suất #3 hiện có sơ đồ 4×8 và chưa có ghế đã đặt. Kịch bản chính chọn suất #3 để chứng minh được đầy đủ quá trình xem ghế trống, đặt nhiều ghế và kiểm tra lại sơ đồ.
 
 ## 3. Khởi động để tập demo trên một máy
 
@@ -74,15 +74,20 @@ Nếu server đang chạy phiên bản cũ, nhấn Ctrl+C trong terminal server.
 
 ```bash
 make
-./bin/server
+project_root="$PWD"
+demo_dir="$(mktemp -d /tmp/it4062-buyer.XXXXXX)"
+echo "$demo_dir" > /tmp/it4062-buyer-dir
+python3 scripts/buyer_demo_data.py "$demo_dir"
+cd "$demo_dir"
+"$project_root/bin/server" 43636
 ```
 
-Kết quả mong đợi có dòng `Ticket server listening on TCP port 123`.
+Kết quả mong đợi có dòng `Buyer demo data is ready in ...` rồi `Ticket server listening on TCP port 43636`. Nếu không truyền cổng, server dùng cổng mặc định 123 và Linux chỉ cho root mở cổng này.
 
-**Terminal client**
+**Terminal client** (từ thư mục gốc dự án)
 
 ```bash
-./bin/client 127.0.0.1 123
+./bin/client 127.0.0.1 43636
 ```
 
 Client báo đã kết nối và hiển thị menu Guest. Từ đây nhập các lệnh bên dưới tại dấu nhắc `tickets>`.
@@ -90,10 +95,10 @@ Client báo đã kết nối và hiển thị menu Guest. Từ đây nhập các
 **Terminal quan sát log (nếu cần)**
 
 ```bash
-tail -f data/server.log
+tail -f "$(cat /tmp/it4062-buyer-dir)/data/server.log"
 ```
 
-Các tài khoản demo dùng mật khẩu `Buyer1234`. Có thể nhập mật khẩu trực tiếp trong lệnh hoặc bỏ đối số mật khẩu để client hiện `Password:`. Khi nhập tại prompt, mật khẩu được ẩn trong terminal.
+Các tài khoản Buyer `user`, `user2`, `user3` dùng mật khẩu `Buyer1234`. Manager `user1` dùng `Manager1234`, Admin `admin` dùng `Admin1234`. Có thể nhập mật khẩu trực tiếp trong lệnh hoặc bỏ đối số mật khẩu để client hiện `Password:`. Khi nhập tại prompt, mật khẩu được ẩn trong terminal.
 
 ## 4. Test case chính BUYER-01 — Demo đủ các mục chấm điểm
 
@@ -140,11 +145,11 @@ register buyer_final Buyer1234
 **Mở code khi được hỏi**
 
 - [ticket_cli.c dòng 345](../src/client/ticket_cli.c#L345) — `fill_data()` xử lý username và password.
-- [ticket_auth.c dòng 94](../src/server/ticket_auth.c#L94) — `ticket_register()` gọi `insert_user()` với role `BUYER`. Role được server quyết định.
-- [ticket_auth.c dòng 74](../src/server/ticket_auth.c#L74) — kiểm tra username, password và username trùng trước khi tạo JSON object tại dòng 79.
-- [ticket_cli.c dòng 702](../src/client/ticket_cli.c#L702) — sau REGISTER thành công trong terminal tương tác, client sử dụng thông tin vừa nhập để gửi LOGIN.
+- [ticket_auth.c dòng 96](../src/server/ticket_auth.c#L96) — `ticket_register()` gọi `insert_user()` với role `BUYER`. Role được server quyết định.
+- [ticket_auth.c dòng 76](../src/server/ticket_auth.c#L76) — kiểm tra username, password và username trùng trước khi tạo JSON object tại dòng 81.
+- [ticket_cli.c dòng 807](../src/client/ticket_cli.c#L807) — sau REGISTER thành công trong terminal tương tác, client sử dụng thông tin vừa nhập để gửi LOGIN.
 
-Nếu thầy hỏi tại sao log có hai request sau một lệnh `register`, chỉ dòng 702. REGISTER tạo tài khoản, LOGIN tạo trạng thái đăng nhập của session.
+Nếu thầy hỏi tại sao log có hai request sau một lệnh `register`, chỉ dòng 807. REGISTER tạo tài khoản, LOGIN tạo trạng thái đăng nhập của session.
 
 ### Bước 2 — Đăng xuất và đăng nhập riêng
 
@@ -165,11 +170,11 @@ login buyer_final Buyer1234
 
 **Mở code khi được hỏi**
 
-- [main.c dòng 25](../src/server/main.c#L25) — mỗi worker tạo `TicketSession session = {0}` riêng.
-- [ticket_auth.c dòng 107](../src/server/ticket_auth.c#L107) — lấy thông tin từ request, tìm username và so sánh password tại dòng 120; gán `session->user_id` tại dòng 123.
-- [ticket_auth.c dòng 127](../src/server/ticket_auth.c#L127) — logout đặt `session->user_id = 0`.
+- [main.c dòng 33](../src/server/main.c#L33) — mỗi worker tạo `TicketSession session = {0}` riêng.
+- [ticket_auth.c dòng 172](../src/server/ticket_auth.c#L172) — lấy thông tin từ request, tìm username và so sánh password tại dòng 193; gán `session->user_id` tại dòng 200.
+- [ticket_auth.c dòng 204](../src/server/ticket_auth.c#L204) — logout đặt `session->user_id = 0`.
 - [request_handler.c dòng 66](../src/server/request_handler.c#L66) — `authorize()` dùng user ID của session và role hiện tại trong dữ liệu để quyết định quyền.
-- [ticket_cli.c dòng 609](../src/client/ticket_cli.c#L609) — cập nhật vai trò hiển thị khi response LOGIN/LOGOUT thành công.
+- [ticket_cli.c dòng 705](../src/client/ticket_cli.c#L705) — cập nhật vai trò hiển thị khi response LOGIN/LOGOUT thành công.
 
 ### Bước 3 — Tìm kiếm phim theo tên
 
@@ -193,7 +198,7 @@ if (ticket_number(movie, "id") <= after ||
     continue;
 ```
 
-Tham số `false` dẫn đến nhánh dùng `wcsstr()` trong [ticket_store.c dòng 113](../src/server/ticket_store.c#L113). Vì vậy `search "Ava"` và `search "avatar"` đều tìm được Avatar. Khi không có bản ghi phù hợp, mảng `movies` rỗng và `show_list()` tại [ticket_cli.c dòng 468](../src/client/ticket_cli.c#L468) in `No movies found.`
+Tham số `false` dẫn đến nhánh dùng `wcsstr()` trong [ticket_store.c dòng 126](../src/server/ticket_store.c#L126). Vì vậy `search "Ava"` và `search "avatar"` đều tìm được Avatar. Khi không có bản ghi phù hợp, mảng `movies` rỗng và `show_list()` tại [ticket_cli.c dòng 521](../src/client/ticket_cli.c#L521) in `No movies found.`
 
 ### Bước 4 — Lọc phim theo thể loại, địa điểm, ngày và giờ
 
@@ -219,8 +224,8 @@ Tham số `false` dẫn đến nhánh dùng `wcsstr()` trong [ticket_store.c dò
 | Lọc địa điểm ở đâu?                                      | [ticket_catalog.c dòng 128](../src/server/ticket_catalog.c#L128) | Đọc location từ cinema và so khớp toàn bộ chuỗi.                                             |
 | Lọc ngày ở đâu?                                             | [ticket_catalog.c dòng 129](../src/server/ticket_catalog.c#L129) | Dùng `strncmp()` so sánh 10 ký tự đầu của `starts_at`.                                    |
 | Lọc giờ ở đâu?                                              | [ticket_catalog.c dòng 130](../src/server/ticket_catalog.c#L130) | `start + 11` trỏ đến phần HH:MM trong chuỗi thời gian.                                       |
-| Kiểm tra ngày không tồn tại ở đâu?                       | [ticket_store.c dòng 65](../src/server/ticket_store.c#L65)       | Kiểm tra tháng, ngày tối đa và năm nhuận.                                                    |
-| Kiểm tra giờ sai ở đâu?                                     | [ticket_store.c dòng 81](../src/server/ticket_store.c#L81)       | Giờ từ 0 đến 23, phút từ 0 đến 59.                                                           |
+| Kiểm tra ngày không tồn tại ở đâu?                       | [ticket_store.c dòng 78](../src/server/ticket_store.c#L78)       | Kiểm tra tháng, ngày tối đa và năm nhuận.                                                    |
+| Kiểm tra giờ sai ở đâu?                                     | [ticket_store.c dòng 94](../src/server/ticket_store.c#L94)       | Giờ từ 0 đến 23, phút từ 0 đến 59.                                                           |
 | Tại sao genre lạ trả lỗi?                                    | [ticket_catalog.c dòng 163](../src/server/ticket_catalog.c#L163) | `known_filter()` kiểm tra thể loại và địa điểm có trong danh mục trước khi lọc suất. |
 
 Điều kiện lọc nằm trong `showing_page()`.
@@ -270,7 +275,7 @@ Screen
 - [ticket_booking.c dòng 63](../src/server/ticket_booking.c#L63) — `ticket_get_seats()` tìm suất, sau đó tra theater ID và kích thước phòng ở dòng 67–70.
 - [ticket_booking.c dòng 25](../src/server/ticket_booking.c#L25) — `booked_for()` thu thập các mảng ghế của booking có showing ID tương ứng và còn hiệu lực.
 - [ticket_booking.c dòng 78](../src/server/ticket_booking.c#L78) — tạo chuỗi layout và object `showing` chứa phòng/giờ.
-- [ticket_cli.c dòng 417](../src/client/ticket_cli.c#L417) — `show_seat_map()` dựng mảng ghế trên client, dùng `XX` cho vị trí đã đặt.
+- [ticket_cli.c dòng 448](../src/client/ticket_cli.c#L448) — `show_seat_map()` dựng mảng ghế trên client, dùng `XX` cho vị trí đã đặt.
 
 ### Bước 7 — Đặt nhiều ghế trong một request
 
@@ -290,12 +295,13 @@ Tại [ticket_booking.c dòng 111](../src/server/ticket_booking.c#L111), `ticket
 2. Dòng 128 — kiểm tra số ghế trong giới hạn 1–10.
 3. Dòng 133 — kiểm tra định dạng mã ghế và ghế bị lặp.
 4. Dòng 144 — tìm suất chiếu, kiểm tra snapshot tại dòng 148.
-5. Dòng 156 — kiểm tra từng ghế nằm trong kích thước phòng.
-6. Dòng 161 — gọi `check_seats()` để kiểm tra ghế đã được đặt hay chưa.
-7. Dòng 172 — tạo JSON booking chỉ sau khi mọi kiểm tra thành công.
-8. [ticket_store.c dòng 407](../src/server/ticket_store.c#L407) — `ticket_store_finish()` ghi dữ liệu trước khi handler trả response.
+5. Dòng 152 — từ chối suất đã bắt đầu chiếu.
+6. Dòng 159 — kiểm tra từng ghế nằm trong kích thước phòng.
+7. Dòng 164 — gọi `check_seats()` để kiểm tra ghế đã được đặt hay chưa.
+8. Dòng 175 — tạo JSON booking chỉ sau khi mọi kiểm tra thành công.
+9. [ticket_store.c dòng 422](../src/server/ticket_store.c#L422) — `ticket_store_finish()` ghi dữ liệu trước khi handler trả response.
 
-Khi thầy hỏi vì sao một ghế đã có người đặt làm cả lượt thất bại, mở dòng 161–163. Nếu `availability.code` tồn tại, hàm trả lỗi ngay. Dòng tạo booking 172 chưa được thực hiện.
+Khi thầy hỏi vì sao một ghế đã có người đặt làm cả lượt thất bại, mở dòng 164–166. Nếu `availability.code` tồn tại, hàm trả lỗi ngay. Dòng tạo booking 175 chưa được thực hiện.
 
 ### Bước 8 — Xem lại sơ đồ
 
@@ -317,7 +323,7 @@ Screen
 
 > Lượt đặt được lưu thành công vào bookings.json trước khi server gửi OK. Lệnh seats tiếp theo đọc dữ liệu mới, nên sơ đồ phản ánh chính xác trạng thái ghế.
 
-**Mở code khi được hỏi** [ticket_store.c dòng 379](../src/server/ticket_store.c#L379). `ticket_store_open()` khóa dữ liệu và gọi `load_store()` tại dòng 400; lần GET_SEATS sau đó đọc phiên bản bookings.json mới nhất. [ticket_booking.c dòng 73](../src/server/ticket_booking.c#L73) lấy ghế đã đặt từ store vừa mở.
+**Mở code khi được hỏi** [ticket_store.c dòng 394](../src/server/ticket_store.c#L394). `ticket_store_open()` khóa dữ liệu và gọi `load_store()` tại dòng 415; lần GET_SEATS sau đó đọc phiên bản bookings.json mới nhất. [ticket_booking.c dòng 73](../src/server/ticket_booking.c#L73) lấy ghế đã đặt từ store vừa mở.
 
 Đến đây đã hoàn thành các chức năng Buyer được tính điểm trong rubric.
 
@@ -388,17 +394,18 @@ Thử từ menu Guest. Nếu đang đăng nhập, chạy `logout` trước.
 | ID      | Lệnh                                                            | Kết quả mong đợi                                               | Vị trí code và nguyên nhân                                                                                                                                                                               |
 | ------- | ---------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | AUTH-01 | `cinemas`                                                      | `NOT_LOGGED_IN` vì chưa đăng nhập.                          | [authorize():68](../src/server/request_handler.c#L68) phát hiện `session->user_id == 0` và action không cho Guest. In `NOT_LOGGED_IN: Log in to use this action.`                                      |
-| AUTH-02 | `register ab Buyer1234`                                        | `INVALID_REQUEST`, username quá ngắn.                          | [valid_username():7](../src/server/ticket_auth.c#L7) kiểm tra độ dài 3–20. [insert_user():74](../src/server/ticket_auth.c#L74) trả INVALID_REQUEST trước khi thêm user.                                |
-| AUTH-03 | `register bad-name Buyer1234`                                  | `INVALID_REQUEST`, username chứa ký tự ngoài tập cho phép. | [valid_username():11](../src/server/ticket_auth.c#L11) dùng `strspn()` để kiểm tra từng ký tự thuộc tập chữ, số, gạch dưới. Dấu `-` không thuộc tập đó.                                |
-| AUTH-04 | `register final_bad 123`                                       | `INVALID_REQUEST`, mật khẩu quá ngắn.                        | [valid_password():14](../src/server/ticket_auth.c#L14) gọi `ticket_valid_text(password, 6, 32)`. Mật khẩu `123` chỉ có ba ký tự nên bị từ chối.                                                 |
-| AUTH-05 | `register final_bad "123 456"`                                 | `INVALID_REQUEST`, mật khẩu có khoảng trắng.                | [valid_password():26](../src/server/ticket_auth.c#L26) dùng `iswspace()` và một số mã khoảng trắng Unicode. Chuỗi có dấu cách bị từ chối.                                                      |
-| AUTH-06 | `register buyer_final Buyer1234`                               | `USERNAME_TAKEN` nếu đã đăng ký ở BUYER-01.               | [insert_user():76](../src/server/ticket_auth.c#L76) gọi `find_username()`, thấy bản ghi đã tồn tại nên trả `USERNAME_TAKEN: That username already exists.`                                        |
-| AUTH-07 | `login buyer_final Wrong123`                                   | `INVALID_CREDENTIALS`.                                           | [ticket_login():120](../src/server/ticket_auth.c#L120) dùng `strcmp()` so sánh mật khẩu nhập với trường `password` đã lưu. In `INVALID_CREDENTIALS: Invalid username or password.`            |
-| AUTH-08 | `login nobody_test Buyer1234`                                  | `INVALID_CREDENTIALS`, tài khoản chưa tồn tại.              | [ticket_login():114](../src/server/ticket_auth.c#L114) tra username và nhận NULL. Trả cùng mã lỗi với sai mật khẩu.                                                                                   |
-| AUTH-09 | `login buyer_final Buyer1234`                                  | `OK`, chuyển sang Buyer.                                        | [ticket_login():123](../src/server/ticket_auth.c#L123) gán user ID vào session. [exchange():609](../src/client/ticket_cli.c#L609) cập nhật vai trò và dựng menu Buyer từ response.                      |
+| AUTH-02 | `register ab Buyer1234`                                        | `INVALID_REQUEST`, username quá ngắn.                          | [valid_username():9](../src/server/ticket_auth.c#L9) kiểm tra độ dài 3–20. [insert_user():76](../src/server/ticket_auth.c#L76) trả INVALID_REQUEST trước khi thêm user.                                |
+| AUTH-03 | `register bad-name Buyer1234`                                  | `INVALID_REQUEST`, username chứa ký tự ngoài tập cho phép. | [valid_username():13](../src/server/ticket_auth.c#L13) dùng `strspn()` để kiểm tra từng ký tự thuộc tập chữ, số, gạch dưới. Dấu `-` không thuộc tập đó.                                |
+| AUTH-04 | `register final_bad 123`                                       | `INVALID_REQUEST`, mật khẩu quá ngắn.                        | [valid_password():16](../src/server/ticket_auth.c#L16) gọi `ticket_valid_text(password, 6, 32)`. Mật khẩu `123` chỉ có ba ký tự nên bị từ chối.                                                 |
+| AUTH-05 | `register final_bad "123 456"`                                 | `INVALID_REQUEST`, mật khẩu có khoảng trắng.                | [valid_password():28](../src/server/ticket_auth.c#L28) dùng `iswspace()` và một số mã khoảng trắng Unicode. Chuỗi có dấu cách bị từ chối.                                                      |
+| AUTH-06 | `register buyer_final Buyer1234`                               | `USERNAME_TAKEN` nếu đã đăng ký ở BUYER-01.               | [insert_user():78](../src/server/ticket_auth.c#L78) gọi `find_username()`, thấy bản ghi đã tồn tại nên trả `USERNAME_TAKEN: That username already exists.`                                        |
+| AUTH-07 | `login buyer_final Wrong123`                                   | `INVALID_CREDENTIALS`.                                           | [ticket_login():193](../src/server/ticket_auth.c#L193) dùng `strcmp()` so sánh mật khẩu nhập với trường `password` đã lưu. In `INVALID_CREDENTIALS: Invalid username or password.`            |
+| AUTH-08 | `login nobody_test Buyer1234`                                  | `INVALID_CREDENTIALS`, tài khoản chưa tồn tại.              | [ticket_login():187](../src/server/ticket_auth.c#L187) tra username và nhận NULL. Trả cùng mã lỗi với sai mật khẩu.                                                                                   |
+| AUTH-09 | `login buyer_final Buyer1234`                                  | `OK`, chuyển sang Buyer.                                        | [ticket_login():200](../src/server/ticket_auth.c#L200) gán user ID vào session. [exchange():705](../src/client/ticket_cli.c#L705) cập nhật vai trò và dựng menu Buyer từ response.                      |
 | AUTH-10 | `login buyer_final Buyer1234` lần nữa khi đang đăng nhập | `PERMISSION_DENIED`, LOGIN dành cho Guest.                      | [actions[]:23](../src/server/request_handler.c#L23) chỉ cấp LOGIN cho Guest. [authorize():80](../src/server/request_handler.c#L80) so sánh quyền thực tế với bitmask của action.                        |
 | AUTH-11 | `add-movie "Test" "Action" 120 "Test"` khi là Buyer           | `PERMISSION_DENIED`.                                             | [actions[]:34](../src/server/request_handler.c#L34) quy định ADD_MOVIE dành cho Manager. [authorize():80](../src/server/request_handler.c#L80) trả `PERMISSION_DENIED: Your role cannot use this action.` |
 | AUTH-12 | `create-user another_user ADMIN Buyer1234` khi là Buyer       | `PERMISSION_DENIED`.                                             | [actions[]:37](../src/server/request_handler.c#L37) quy định CREATE_USER dành cho Admin. Handler từ chối trước khi gọi hàm nghiệp vụ.                                                               |
+| AUTH-13 | Từ một client Guest, `login user3 Wrong123` năm lần rồi `login user3 Buyer1234` | Năm lần đầu `INVALID_CREDENTIALS`. Lần thứ sáu `TOO_MANY_ATTEMPTS` dù mật khẩu đúng. | [login_wait()](../src/server/ticket_auth.c) đếm lần sai theo cặp địa chỉ IP và username. Sau 5 lần sai, server từ chối trong 30 giây kể từ lần sai cuối. Đăng nhập thành công xóa bộ đếm. |
 
 Username dài 3–20 ký tự, gồm chữ cái ASCII, chữ số và dấu gạch dưới. Mật khẩu dài 6–32 ký tự, không chứa khoảng trắng hoặc ký tự điều khiển. Khi tự đăng ký, role được server gán là `BUYER`.
 
@@ -408,22 +415,22 @@ Tiếp tục trong phiên Buyer.
 
 | ID      | Lệnh                                           | Kết quả mong đợi                                                                | Vị trí code và nguyên nhân                                                                                                                                                                                                                         |
 | ------- | ----------------------------------------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FIND-01 | `search "avatar"`                             | Tìm thấy Avatar, so khớp không phân biệt hoa thường.                        | [ticket_search():65](../src/server/ticket_catalog.c#L65) gọi [ticket_case_match():108](../src/server/ticket_store.c#L108) để chuyển các ký tự về chữ thường trước khi so khớp.                                                              |
-| FIND-02 | `search "Ava"`                                | Tìm thấy Avatar, so khớp chuỗi con.                                             | [ticket_search():65](../src/server/ticket_catalog.c#L65) truyền `exact=false`. [ticket_case_match():113](../src/server/ticket_store.c#L113) dùng `wcsstr()` tìm chuỗi con.                                                                        |
-| FIND-03 | `search "khong ton tai"`                      | `No movies found.` với status `OK`.                                            | [ticket_search():63](../src/server/ticket_catalog.c#L63) bỏ qua các tên không khớp. [ticket_search():76](../src/server/ticket_catalog.c#L76) trả mảng rỗng với OK. [show_list():468](../src/client/ticket_cli.c#L468) in `No movies found.`     |
+| FIND-01 | `search "avatar"`                             | Tìm thấy Avatar, so khớp không phân biệt hoa thường.                        | [ticket_search():65](../src/server/ticket_catalog.c#L65) gọi [ticket_case_match():121](../src/server/ticket_store.c#L121) để chuyển các ký tự về chữ thường trước khi so khớp.                                                              |
+| FIND-02 | `search "Ava"`                                | Tìm thấy Avatar, so khớp chuỗi con.                                             | [ticket_search():65](../src/server/ticket_catalog.c#L65) truyền `exact=false`. [ticket_case_match():126](../src/server/ticket_store.c#L126) dùng `wcsstr()` tìm chuỗi con.                                                                        |
+| FIND-03 | `search "khong ton tai"`                      | `No movies found.` với status `OK`.                                            | [ticket_search():63](../src/server/ticket_catalog.c#L63) bỏ qua các tên không khớp. [ticket_search():76](../src/server/ticket_catalog.c#L76) trả mảng rỗng với OK. [show_list():521](../src/client/ticket_cli.c#L521) in `No movies found.`     |
 | FIND-04 | `search ""`                                   | `INVALID_REQUEST`.                                                                | [ticket_search():58](../src/server/ticket_catalog.c#L58) yêu cầu độ dài tiêu đề 1–100. In `INVALID_REQUEST: Expected a title of 1–100 characters and an optional positive after_id.`                                                         |
 | FIND-05 | `search "Avatar" after_id=2`                  | Danh sách rỗng vì Avatar có ID 2.                                               | [ticket_search():65](../src/server/ticket_catalog.c#L65) bỏ qua bản ghi có `id <= after`. Avatar có ID 2 nên trang sau rỗng.                                                                                                                     |
 | FIND-06 | `browse`                                      | Tất cả sáu suất chiếu.                                                         | [optional_filter():79](../src/server/ticket_catalog.c#L79) cho phép trường tùy chọn bị bỏ qua; [showing_page():127](../src/server/ticket_catalog.c#L127) chỉ kiểm tra điều kiện đã nhập.                                                   |
-| FIND-07 | `browse genre="HANH DONG"`                    | Kết quả tương đương `genre="hanh dong"`.                                   | [showing_page():127](../src/server/ticket_catalog.c#L127) dùng `ticket_case_match(..., true)` đối với genre. [ticket_case_match():108](../src/server/ticket_store.c#L108) chuẩn hóa hoa/thường.                                                 |
+| FIND-07 | `browse genre="HANH DONG"`                    | Kết quả tương đương `genre="hanh dong"`.                                   | [showing_page():127](../src/server/ticket_catalog.c#L127) dùng `ticket_case_match(..., true)` đối với genre. [ticket_case_match():121](../src/server/ticket_store.c#L121) chuẩn hóa hoa/thường.                                                 |
 | FIND-08 | `browse genre="hanh dong" location="HCM"`     | `No showings found.` vì điều kiện hợp lệ nhưng không có suất phù hợp. | [ticket_browse():163](../src/server/ticket_catalog.c#L163) xác nhận genre và location đều tồn tại. [showing_page():127](../src/server/ticket_catalog.c#L127) bỏ qua suất không thỏa mọi điều kiện; mảng kết quả rỗng có status OK.    |
 | FIND-09 | `browse genre="abc"`                          | `INVALID_FILTER`, thể loại chưa có trong danh mục.                           | [known_filter():89](../src/server/ticket_catalog.c#L89) duyệt các thể loại trong movies.json. [ticket_browse():163](../src/server/ticket_catalog.c#L163) trả `INVALID_FILTER: Unknown genre or cinema location.`                                   |
 | FIND-10 | `browse location="Unknown"`                   | `INVALID_FILTER`, địa điểm chưa có trong danh mục.                         | [ticket_browse():164](../src/server/ticket_catalog.c#L164) tìm location trong cinemas.json, không có bản ghi phù hợp nên trả cùng mã lỗi.                                                                                                     |
-| FIND-11 | `browse time=25:00`                           | `INVALID_FILTER`, giờ sai phạm vi.                                              | [ticket_valid_time():87](../src/server/ticket_store.c#L87) yêu cầu giờ nhỏ hơn 24 và phút nhỏ hơn 60. [ticket_browse():159](../src/server/ticket_catalog.c#L159) trả INVALID_FILTER.                                                            |
-| FIND-12 | `browse time=9:30`                            | `INVALID_FILTER`, phải đúng định dạng HH:MM.                                | [ticket_valid_time():83](../src/server/ticket_store.c#L83) yêu cầu đúng năm ký tự và dấu hai chấm tại vị trí 2. `9:30` có bốn ký tự.                                                                                                  |
-| FIND-13 | `browse date=2030-02-30`                      | `INVALID_FILTER`, ngày không tồn tại.                                         | [ticket_valid_date():67](../src/server/ticket_store.c#L67) kiểm tra tháng, số ngày và năm nhuận. Tháng 2 năm 2030 có 28 ngày nên ngày 30 bị loại.                                                                                         |
+| FIND-11 | `browse time=25:00`                           | `INVALID_FILTER`, giờ sai phạm vi.                                              | [ticket_valid_time():100](../src/server/ticket_store.c#L100) yêu cầu giờ nhỏ hơn 24 và phút nhỏ hơn 60. [ticket_browse():159](../src/server/ticket_catalog.c#L159) trả INVALID_FILTER.                                                            |
+| FIND-12 | `browse time=9:30`                            | `INVALID_FILTER`, phải đúng định dạng HH:MM.                                | [ticket_valid_time():96](../src/server/ticket_store.c#L96) yêu cầu đúng năm ký tự và dấu hai chấm tại vị trí 2. `9:30` có bốn ký tự.                                                                                                  |
+| FIND-13 | `browse date=2030-02-30`                      | `INVALID_FILTER`, ngày không tồn tại.                                         | [ticket_valid_date():80](../src/server/ticket_store.c#L80) kiểm tra tháng, số ngày và năm nhuận. Tháng 2 năm 2030 có 28 ngày nên ngày 30 bị loại.                                                                                         |
 | FIND-14 | `browse date=2030-01-16`                      | Suất #5 và #6.                                                                    | [showing_page():129](../src/server/ticket_catalog.c#L129) so sánh 10 ký tự đầu của starts_at với ngày cần lọc.                                                                                                                                 |
-| FIND-15 | `browse genre="hành động"`                 | `INVALID_FILTER` với dữ liệu hiện tại do thể loại lưu là `hanh dong`.  | [ticket_case_match():113](../src/server/ticket_store.c#L113) chỉ chuẩn hóa hoa/thường rồi so khớp `wcscmp()`. `hành động` và `hanh dong` khác dấu nên [ticket_browse():163](../src/server/ticket_catalog.c#L163) trả INVALID_FILTER. |
-| FIND-16 | `browse genre="hanh dong" genre="vien tuong"` | `Usage: ...` tại client do lặp trường.                                        | [put_options():259](../src/client/ticket_cli.c#L259) kiểm tra `ticket_field(data,key)` để ngăn trùng tham số. [client_main_loop():692](../src/client/ticket_cli.c#L692) in Usage tại client.                                                     |
+| FIND-15 | `browse genre="hành động"`                 | `INVALID_FILTER` với dữ liệu hiện tại do thể loại lưu là `hanh dong`.  | [ticket_case_match():126](../src/server/ticket_store.c#L126) chỉ chuẩn hóa hoa/thường rồi so khớp `wcscmp()`. `hành động` và `hanh dong` khác dấu nên [ticket_browse():163](../src/server/ticket_catalog.c#L163) trả INVALID_FILTER. |
+| FIND-16 | `browse genre="hanh dong" genre="vien tuong"` | `Usage: ...` tại client do lặp trường.                                        | [put_options():259](../src/client/ticket_cli.c#L259) kiểm tra `ticket_field(data,key)` để ngăn trùng tham số. [client_main_loop():797](../src/client/ticket_cli.c#L797) in Usage tại client.                                                     |
 | FIND-17 | `browse abc=x`                                | `Usage: ...` tại client do tên tham số không hợp lệ.                        | [put_options():259](../src/client/ticket_cli.c#L259) chỉ chấp nhận tên trường trong danh sách được truyền từ `fill_data()`. `abc` bị từ chối trước khi gửi.                                                                        |
 | FIND-18 | `showings 999`                                | `NOT_FOUND`, phim không tồn tại.                                               | [ticket_showings():175](../src/server/ticket_catalog.c#L175) gọi `ticket_find()` trong movies. In `NOT_FOUND: Movie not found.`                                                                                                                     |
 | FIND-19 | `theaters cinema_id=999`                      | `NOT_FOUND`, rạp không tồn tại.                                               | [ticket_theaters():211](../src/server/ticket_catalog.c#L211) kiểm tra cinema_id có tồn tại. In `NOT_FOUND: Cinema not found.`                                                                                                                      |
@@ -439,11 +446,11 @@ Các ca BOOK-01 đến BOOK-08 chạy sau bước 8 của BUYER-01, trước khi
 | ID      | Lệnh                                       | Kết quả mong đợi                                   | Vị trí code và nguyên nhân                                                                                                                                                                                                                   |
 | ------- | ------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | BOOK-01 | `book 3 A1`                               | `SEAT_UNAVAILABLE`, A1 đã được đặt.           | [check_seats():97](../src/server/ticket_booking.c#L97) duyệt ghế đã đặt. In `SEAT_UNAVAILABLE: Seat A1 is already booked.`                                                                                                                 |
-| BOOK-02 | `book 3 A4 A2`                            | `SEAT_UNAVAILABLE`, A4 vẫn trống.                  | [ticket_book():161](../src/server/ticket_booking.c#L161) kiểm tra toàn bộ danh sách trước bước [tạo booking:172](../src/server/ticket_booking.c#L172). In lỗi `SEAT_UNAVAILABLE: Seat A2 is already booked.`; A4 chưa được ghi.     |
-| BOOK-03 | `seats 3`                                 | Chỉ A1, A2, A3 là `XX`; A4 còn trống.            | [booked_for():25](../src/server/ticket_booking.c#L25) chỉ thu thập ghế từ booking còn hiệu lực. [show_seat_map():417](../src/client/ticket_cli.c#L417) dựng lại sơ đồ nên A4 vẫn hiển thị trống.                                   |
+| BOOK-02 | `book 3 A4 A2`                            | `SEAT_UNAVAILABLE`, A4 vẫn trống.                  | [ticket_book():164](../src/server/ticket_booking.c#L164) kiểm tra toàn bộ danh sách trước bước [tạo booking:175](../src/server/ticket_booking.c#L175). In lỗi `SEAT_UNAVAILABLE: Seat A2 is already booked.`; A4 chưa được ghi.     |
+| BOOK-03 | `seats 3`                                 | Chỉ A1, A2, A3 là `XX`; A4 còn trống.            | [booked_for():25](../src/server/ticket_booking.c#L25) chỉ thu thập ghế từ booking còn hiệu lực. [show_seat_map():448](../src/client/ticket_cli.c#L448) dựng lại sơ đồ nên A4 vẫn hiển thị trống.                                   |
 | BOOK-04 | `book 3 B1 B1`                            | `INVALID_REQUEST`, lặp ghế.                        | [ticket_book():137](../src/server/ticket_booking.c#L137) so sánh ghế mới với những ghế trước đó của cùng lượt. In `INVALID_REQUEST: Select each seat only once.`                                                                   |
-| BOOK-05 | `book 3 E1`                               | `INVALID_REQUEST`, phòng chỉ có bốn hàng A–D.  | [ticket_book():156](../src/server/ticket_booking.c#L156) kiểm tra `seats[i][0] - 'A' >= rows`. E nằm ngoài bốn hàng. In `INVALID_REQUEST: At least one seat is outside the theater layout.`                                               |
-| BOOK-06 | `book 3 A99`                              | `INVALID_REQUEST`, phòng chỉ có tám cột.        | [ticket_book():157](../src/server/ticket_booking.c#L157) kiểm tra số cột 99 lớn hơn 8. In cùng thông báo ghế nằm ngoài sơ đồ.                                                                                                        |
+| BOOK-05 | `book 3 E1`                               | `INVALID_REQUEST`, phòng chỉ có bốn hàng A–D.  | [ticket_book():159](../src/server/ticket_booking.c#L159) kiểm tra `seats[i][0] - 'A' >= rows`. E nằm ngoài bốn hàng. In `INVALID_REQUEST: At least one seat is outside the theater layout.`                                               |
+| BOOK-06 | `book 3 A99`                              | `INVALID_REQUEST`, phòng chỉ có tám cột.        | [ticket_book():160](../src/server/ticket_booking.c#L160) kiểm tra số cột 99 lớn hơn 8. In cùng thông báo ghế nằm ngoài sơ đồ.                                                                                                        |
 | BOOK-07 | `book 3 A0`                               | `INVALID_REQUEST`, mã ghế sai.                     | [seat_column():7](../src/server/ticket_booking.c#L7) yêu cầu chữ số đầu từ 1 đến 9. [ticket_book():135](../src/server/ticket_booking.c#L135) trả `INVALID_REQUEST: Seat labels must start with a row letter followed by a seat number.` |
 | BOOK-08 | `book 3 AA`                               | `INVALID_REQUEST`, mã ghế sai.                     | [seat_column():7](../src/server/ticket_booking.c#L7) kiểm tra ký tự thứ hai phải là số. `AA` sai mã ghế và trả INVALID_REQUEST.                                                                                                       |
 | BOOK-09 | `book 999 A1`                             | `NOT_FOUND`, suất không tồn tại.                 | [ticket_book():144](../src/server/ticket_booking.c#L144) tra showing ID 999 và không tìm thấy. In `NOT_FOUND: Showing not found.`                                                                                                            |
@@ -451,7 +458,8 @@ Các ca BOOK-01 đến BOOK-08 chạy sau bước 8 của BUYER-01, trước khi
 | BOOK-11 | `book 0 A1`                               | `Usage: ...` tại client, ID không hợp lệ.        | [put_id():247](../src/client/ticket_cli.c#L247) từ chối ID bằng 0. Client in Usage, chưa gọi `exchange()`.                                                                                                                                  |
 | BOOK-12 | `book 3`                                  | `Usage: ...` tại client, thiếu ghế.               | [put_seats():322](../src/client/ticket_cli.c#L322) yêu cầu ít nhất hai tham số (showing ID và một ghế). Thiếu ghế nên client in Usage.                                                                                                  |
 | BOOK-13 | `book 3 A1 A2 A3 A4 A5 A6 A7 A8 B1 B2 B3` | `Usage: ...` tại client, vượt giới hạn 10 ghế. | [put_seats():322](../src/client/ticket_cli.c#L322) giới hạn 10 ghế. Server còn kiểm tra riêng tại [ticket_book():128](../src/server/ticket_booking.c#L128) nếu nhận request JSON trực tiếp.                                              |
-| BOOK-14 | `book 2 B5`                               | Đặt một ghế của suất #2 nếu B5 còn trống.     | [ticket_book():172](../src/server/ticket_booking.c#L172) tạo một record chứa ghế B5 nếu kiểm tra hợp lệ. Mã booking được cấp qua `ticket_append()`.                                                                                 |
+| BOOK-14 | `book 2 B5`                               | Đặt một ghế của suất #2 nếu B5 còn trống.     | [ticket_book():175](../src/server/ticket_booking.c#L175) tạo một record chứa ghế B5 nếu kiểm tra hợp lệ. Mã booking được cấp qua `ticket_append()`.                                                                                 |
+| BOOK-15 | `book 1 B1` | `SHOWING_STARTED`, suất #1 chiếu năm 1999. | [ticket_book():152](../src/server/ticket_booking.c#L152) gọi `ticket_start_passed()` để so giờ chiếu với giờ máy server. In `SHOWING_STARTED: This showing has already started. Choose a later showing.` |
 
 Ở BOOK-02, A4 đứng trước ghế A2 trong danh sách yêu cầu nhưng vẫn không bị chiếm. Đây là ca quan trọng để chứng minh tính toàn vẹn của lượt đặt nhiều ghế.
 
@@ -459,16 +467,17 @@ Các ca BOOK-01 đến BOOK-08 chạy sau bước 8 của BUYER-01, trước khi
 
 | ID        | Lệnh hoặc thao tác                            | Kết quả mong đợi                                          | Vị trí code và nguyên nhân                                                                                                                                                                                                                          |
 | --------- | ------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| CANCEL-01 | `bookings` ở tài khoản mới chưa đặt vé | `No bookings found.`                                        | [ticket_bookings():249](../src/server/ticket_catalog.c#L249) bỏ qua booking có user_id khác session. Mảng rỗng dẫn đến [show_list():468](../src/client/ticket_cli.c#L468) in `No bookings found.`                                                |
+| CANCEL-01 | `bookings` ở tài khoản mới chưa đặt vé | `No bookings found.`                                        | [ticket_bookings():249](../src/server/ticket_catalog.c#L249) bỏ qua booking có user_id khác session. Mảng rỗng dẫn đến [show_list():521](../src/client/ticket_cli.c#L521) in `No bookings found.`                                                |
 | CANCEL-02 | `bookings` sau BUYER-01                        | Lượt đặt của tài khoản có trạng thái `CONFIRMED`. | [ticket_bookings():266](../src/server/ticket_catalog.c#L266) kết hợp dữ liệu booking với tên phim, phòng, giờ và ghế. UI hiển thị status `CONFIRMED`.                                                                                       |
-| CANCEL-03 | `cancel-booking 1` từ `buyer_final`         | `NOT_FOUND`, lượt đặt thuộc tài khoản khác.         | [ticket_cancel_booking():189](../src/server/ticket_booking.c#L189) đối chiếu `booking.user_id` với `session.user_id`. In `NOT_FOUND: Booking not found.`                                                                                        |
-| CANCEL-04 | `cancel-booking 999`                           | `NOT_FOUND`, lượt đặt không tồn tại.                 | [ticket_cancel_booking():189](../src/server/ticket_booking.c#L189) tra booking #999 và nhận NULL, trả cùng mã lỗi.                                                                                                                                  |
+| CANCEL-03 | `cancel-booking 1` từ `buyer_final`         | `NOT_FOUND`, lượt đặt thuộc tài khoản khác.         | [ticket_cancel_booking():192](../src/server/ticket_booking.c#L192) đối chiếu `booking.user_id` với `session.user_id`. In `NOT_FOUND: Booking not found.`                                                                                        |
+| CANCEL-04 | `cancel-booking 999`                           | `NOT_FOUND`, lượt đặt không tồn tại.                 | [ticket_cancel_booking():192](../src/server/ticket_booking.c#L192) tra booking #999 và nhận NULL, trả cùng mã lỗi.                                                                                                                                  |
 | CANCEL-05 | `cancel-booking 0`                             | `Usage: ...` tại client.                                   | [put_id():247](../src/client/ticket_cli.c#L247) từ chối booking ID bằng 0; client in Usage.                                                                                                                                                            |
-| CANCEL-06 | Hủy booking của mình bằng ID thực tế       | `Booking #... cancelled.`                                   | [ticket_cancel_booking():199](../src/server/ticket_booking.c#L199) lưu snapshot lịch, đặt status `CANCELLED`, đánh dấu collection bookings cần ghi. [ticket_store_finish():407](../src/server/ticket_store.c#L407) ghi file trước response OK. |
+| CANCEL-06 | Hủy booking của mình bằng ID thực tế       | `Booking #... cancelled.`                                   | [ticket_cancel_booking():205](../src/server/ticket_booking.c#L205) lưu snapshot lịch, đặt status `CANCELLED`, đánh dấu collection bookings cần ghi. [ticket_store_finish():422](../src/server/ticket_store.c#L422) ghi file trước response OK. |
 | CANCEL-07 | `bookings` sau khi hủy                        | Trạng thái `CANCELLED`.                                   | [ticket_bookings():255](../src/server/ticket_catalog.c#L255) đọc trạng thái hủy, lấy thông tin phòng/giờ đã lưu và trả status CANCELLED.                                                                                                    |
 | CANCEL-08 | `seats 3` sau khi hủy lượt ở suất #3      | Các ghế của lượt hủy được giải phóng.              | [booked_for():31](../src/server/ticket_booking.c#L31) bỏ qua booking đã hủy, nên các ghế đó còn trống nếu chưa được đặt lại.                                                                                                           |
-| CANCEL-09 | Gửi lại lệnh hủy cùng booking ID            | Thành công, thao tác idempotent.                           | [ticket_cancel_booking():192](../src/server/ticket_booking.c#L192) gặp booking đã hủy thì trả OK và booking ID ngay, không thay đổi trạng thái lần nữa.                                                                                     |
-| CANCEL-10 | Buyer khác đặt lại ghế vừa được hủy    | Thành công nếu ghế còn trống, tạo booking ID mới.     | [booked_for():31](../src/server/ticket_booking.c#L31) không tính lượt đã hủy vào danh sách ghế đã đặt. [ticket_append():194](../src/server/ticket_store.c#L194) cấp ID mới cho lượt đặt lại.                                          |
+| CANCEL-09 | Gửi lại lệnh hủy cùng booking ID            | Thành công, thao tác idempotent.                           | [ticket_cancel_booking():195](../src/server/ticket_booking.c#L195) gặp booking đã hủy thì trả OK và booking ID ngay, không thay đổi trạng thái lần nữa.                                                                                     |
+| CANCEL-10 | Buyer khác đặt lại ghế vừa được hủy    | Thành công nếu ghế còn trống, tạo booking ID mới.     | [booked_for():31](../src/server/ticket_booking.c#L31) không tính lượt đã hủy vào danh sách ghế đã đặt. [ticket_append():219](../src/server/ticket_store.c#L219) cấp ID mới cho lượt đặt lại.                                          |
+| CANCEL-11 | Đăng nhập `user` rồi `cancel-booking 1` | `SHOWING_STARTED`, suất #1 đã chiếu. | [ticket_cancel_booking()](../src/server/ticket_booking.c) kiểm tra chủ lượt đặt trước, sau đó từ chối hủy khi suất đã bắt đầu. Lượt đặt vẫn là `CONFIRMED`. |
 
 ### 6.5. Lệnh CLI sai và log
 
@@ -489,9 +498,9 @@ Client phát hiện các lỗi này trước khi gửi request. Chúng xuất hi
 - [ticket_cli.c dòng 209](../src/client/ticket_cli.c#L209) — `split_words()` tách chuỗi nhập thành `words[]`, xử lý dấu ngoặc kép và trả lỗi khi ngoặc chưa đóng.
 - [ticket_cli.c dòng 46](../src/client/ticket_cli.c#L46) — bảng `commands[]` chứa tên lệnh, action giao thức, cú pháp, quyền hiển thị.
 - [ticket_cli.c dòng 198](../src/client/ticket_cli.c#L198) — `find_command()` dùng `strcasecmp()` để tìm lệnh theo tên.
-- [ticket_cli.c dòng 683](../src/client/ticket_cli.c#L683) — nếu không tìm thấy lệnh thì `puts("Unknown command. Type help for usage.")`, sau đó `continue` quay lại vòng nhập lệnh.
-- [ticket_cli.c dòng 690](../src/client/ticket_cli.c#L690) — `fill_data()` thất bại thì client hiển thị `Usage`, giải phóng object data và tiếp tục nhập lệnh.
-- [ticket_cli.c dòng 700](../src/client/ticket_cli.c#L700) — chỉ gọi `exchange()` sau khi tìm thấy lệnh và tham số hợp lệ ở phía client.
+- [ticket_cli.c dòng 788](../src/client/ticket_cli.c#L788) — nếu không tìm thấy lệnh thì `puts("Unknown command. Type help for usage.")`, sau đó `continue` quay lại vòng nhập lệnh.
+- [ticket_cli.c dòng 795](../src/client/ticket_cli.c#L795) — `fill_data()` thất bại thì client hiển thị `Usage`, giải phóng object data và tiếp tục nhập lệnh.
+- [ticket_cli.c dòng 805](../src/client/ticket_cli.c#L805) — chỉ gọi `exchange()` sau khi tìm thấy lệnh và tham số hợp lệ ở phía client.
 
 > Khi em nhập `book 3 A1 A2`, words[0] là book, words[1] là 3, words[2] và words[3] là danh sách ghế. Client ánh xạ book thành BOOK_TICKETS. Nếu words[0] là lệnh không có trong bảng, chương trình báo lỗi ngay và vòng lặp chưa đến đoạn gửi socket.
 
@@ -501,18 +510,18 @@ Các ca sau giúp trả lời khi thầy hỏi server có xử lý được requ
 
 | Ca                                                                               | Kết quả                                                                         | Đoạn code cần mở và lý do                                                                                                                                                                                                                                                       |
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| JSON hỏng, trường `id` thiếu hoặc sai kiểu, `data` không phải object | `INVALID_REQUEST`; `id: null` nếu không có ID hợp lệ.                    | [ticket_protocol.c dòng 62](../src/common/ticket_protocol.c#L62) kiểm tra JSON object UTF-8; [request_handler.c dòng 154](../src/server/request_handler.c#L154) kiểm tra envelope.                                                                                                  |
-| JSON hợp lệ nhưng action lạ                                                  | `UNKNOWN_ACTION: Unknown action.`                                               | [request_handler.c dòng 44](../src/server/request_handler.c#L44) tra bảng action, dòng 156–157 trả lỗi khi không tìm thấy.                                                                                                                                                    |
-| Dòng JSON dài hơn 4096 byte gồm LF                                           | `MESSAGE_TOO_LARGE`.                                                            | [ticket_protocol.c dòng 33](../src/common/ticket_protocol.c#L33) phát hiện vượt bộ đệm, tiếp tục đọc đến LF; [main.c dòng 32](../src/server/main.c#L32) chọn `ticket_reject_large_request()` tại [request_handler.c dòng 175](../src/server/request_handler.c#L175). |
-| JSON bị TCP chia ra nhiều lần recv                                            | Server đợi đủ dòng rồi xử lý đúng một request.                         | [ticket_protocol.c dòng 16](../src/common/ticket_protocol.c#L16) nạp byte vào `pending`, dòng 29 tìm LF, giữ offset và length để tiếp tục đọc.                                                                                                                          |
-| Hai JSON cùng đến trong một lần recv                                        | Hai response có đúng ID và thứ tự.                                          | `ticket_read_line()` giữ phần byte dư sau LF. Vòng `client_worker()` tại [main.c dòng 30](../src/server/main.c#L30) đọc message tiếp theo.                                                                                                                                |
-| Client gửi một phần message rồi đóng kết nối                             | Worker kết thúc, log DISCONNECT.                                                | [ticket_protocol.c dòng 22](../src/common/ticket_protocol.c#L22) nhận `recv() == 0`; [main.c dòng 39](../src/server/main.c#L39) ghi log và đóng socket.                                                                                                                         |
-| Server không đọc được hoặc không ghi được dữ liệu                   | `INTERNAL_ERROR`.                                                               | [ticket_store.c dòng 400](../src/server/ticket_store.c#L400) kiểm tra `load_store()`; dòng 417–419 đổi kết quả sang lỗi nếu ghi thất bại.                                                                                                                                |
-| Client gửi yêu cầu đặt ghế rồi mất kết nối trước response            | Lượt đặt có thể đã lưu; khi kết nối lại dùng `bookings` kiểm tra. | [request_handler.c dòng 167](../src/server/request_handler.c#L167) hoàn tất lưu trữ trước `send_result()` dòng 172.                                                                                                                                                          |
-| Client nhận response sai ID, status hoặc schema                                | `Invalid reply from the server.` và kết thúc CLI với mã lỗi.              | [ticket_cli.c dòng 600](../src/client/ticket_cli.c#L600) kiểm tra response; [ticket_cli.c dòng 712](../src/client/ticket_cli.c#L712) dừng vòng lặp nếu exchange thất bại.                                                                                                      |
+| JSON hỏng, trường `id` thiếu hoặc sai kiểu, `data` không phải object | `INVALID_REQUEST`; `id: null` nếu không có ID hợp lệ.                    | [ticket_protocol.c dòng 254](../src/common/ticket_protocol.c#L254) kiểm tra JSON object UTF-8; [request_handler.c dòng 158](../src/server/request_handler.c#L158) kiểm tra envelope.                                                                                                  |
+| JSON hợp lệ nhưng action lạ                                                  | `UNKNOWN_ACTION: Unknown action.`                                               | [request_handler.c dòng 44](../src/server/request_handler.c#L44) tra bảng action, dòng 160–161 trả lỗi khi không tìm thấy.                                                                                                                                                    |
+| Dòng JSON dài hơn 4096 byte gồm LF                                           | `MESSAGE_TOO_LARGE`.                                                            | [ticket_protocol.c dòng 119](../src/common/ticket_protocol.c#L119) phát hiện vượt bộ đệm, tiếp tục đọc đến LF; [main.c dòng 61](../src/server/main.c#L61) chọn `ticket_reject_large_request()` tại [request_handler.c dòng 179](../src/server/request_handler.c#L179). |
+| JSON bị TCP chia ra nhiều lần recv                                            | Server đợi đủ dòng rồi xử lý đúng một request.                         | [ticket_protocol.c dòng 82](../src/common/ticket_protocol.c#L82) nạp byte vào `pending`, dòng 112 tìm LF, giữ offset và length để tiếp tục đọc.                                                                                                                          |
+| Hai JSON cùng đến trong một lần recv                                        | Hai response có đúng ID và thứ tự.                                          | `ticket_read_line()` giữ phần byte dư sau LF. Vòng `client_worker()` tại [main.c dòng 49](../src/server/main.c#L49) đọc message tiếp theo.                                                                                                                                |
+| Client gửi một phần message rồi đóng kết nối                             | Worker kết thúc, log DISCONNECT.                                                | [ticket_protocol.c dòng 104](../src/common/ticket_protocol.c#L104) nhận `recv() == 0`; [main.c dòng 68](../src/server/main.c#L68) ghi log và đóng socket.                                                                                                                         |
+| Server không đọc được hoặc không ghi được dữ liệu                   | `INTERNAL_ERROR`.                                                               | [ticket_store.c dòng 415](../src/server/ticket_store.c#L415) kiểm tra `load_store()`; dòng 432–434 đổi kết quả sang lỗi nếu ghi thất bại.                                                                                                                                |
+| Client gửi yêu cầu đặt ghế rồi mất kết nối trước response            | Lượt đặt có thể đã lưu; khi kết nối lại dùng `bookings` kiểm tra. | [request_handler.c dòng 171](../src/server/request_handler.c#L171) hoàn tất lưu trữ trước `send_result()` dòng 176.                                                                                                                                                          |
+| Client nhận response sai ID, status hoặc schema                                | `Invalid reply from the server.` và kết thúc CLI với mã lỗi.              | [ticket_cli.c dòng 691](../src/client/ticket_cli.c#L691) kiểm tra response; [ticket_cli.c dòng 817](../src/client/ticket_cli.c#L817) dừng vòng lặp nếu exchange thất bại.                                                                                                      |
 | Kết nối đến port chưa có server                                            | `Connection failed`, tiến trình client thoát lỗi.                           | [client/main.c dòng 60](../src/client/main.c#L60) kiểm tra kết quả `connect()`.                                                                                                                                                                                                  |
 
-Nếu cần thử trực tiếp một message lỗi mà CLI thông thường không tạo được, mở terminal riêng trong khi server đang chạy và nhập `nc 127.0.0.1 123`. Gửi từng dòng rồi nhấn Enter.
+Nếu cần thử trực tiếp một message lỗi mà CLI thông thường không tạo được, mở terminal riêng trong khi server đang chạy và nhập `nc 127.0.0.1 43636`. Gửi từng dòng rồi nhấn Enter.
 
 ```json
 {"id":1,"action":"UNKNOWN_TEST","data":{}}
@@ -526,7 +535,7 @@ Các response lần lượt có code `UNKNOWN_ACTION`, `NOT_LOGGED_IN` và `INVA
 
 > Em chia kiểm tra thành hai bước. Client kiểm tra cú pháp câu lệnh trước khi gửi. Server kiểm tra JSON, quyền, dữ liệu đầu vào và tính hợp lệ nghiệp vụ. Lỗi được tạo bởi `ticket_error()` hoặc `ticket_invalid()`, sau đó `send_result()` đóng gói mã lỗi và nội dung lỗi vào response JSON. CLI nhận response và hiển thị mã lỗi kèm thông điệp.
 
-Mở [ticket_store.c dòng 22](../src/server/ticket_store.c#L22) (hàm tạo error), [request_handler.c dòng 85](../src/server/request_handler.c#L85) (tạo JSON response có status ERROR) và [ticket_cli.c dòng 630](../src/client/ticket_cli.c#L630) (in `CODE: Message`). Đây là điểm nối giữa lỗi nghiệp vụ trong từng module và thông báo người dùng nhìn thấy.
+Mở [ticket_store.c dòng 23](../src/server/ticket_store.c#L23) (hàm tạo error), [request_handler.c dòng 85](../src/server/request_handler.c#L85) (tạo JSON response có status ERROR) và [ticket_cli.c dòng 730](../src/client/ticket_cli.c#L730) (in `CODE: Message`). Đây là điểm nối giữa lỗi nghiệp vụ trong từng module và thông báo người dùng nhìn thấy.
 
 ## 7. Test đồng thời giữa nhiều Buyer
 
@@ -559,13 +568,13 @@ Gửi hai lệnh gần như đồng thời.
 
 **Mở code khi được hỏi tại sao mutex giải quyết việc tranh ghế**
 
-Mở [ticket_store.c dòng 382](../src/server/ticket_store.c#L382) và chỉ `pthread_mutex_lock(&store_mutex)`. Sau đó mở [request_handler.c dòng 159](../src/server/request_handler.c#L159), lần theo `ticket_store_open()` → `authorize()` → `action->handle()` → `ticket_store_finish()`. Cuối cùng mở [ticket_store.c dòng 407](../src/server/ticket_store.c#L407), chỉ bước ghi và `close_store()`.
+Mở [ticket_store.c dòng 397](../src/server/ticket_store.c#L397) và chỉ `pthread_mutex_lock(&store_mutex)`. Sau đó mở [request_handler.c dòng 163](../src/server/request_handler.c#L163), lần theo `ticket_store_open()` → `authorize()` → `action->handle()` → `ticket_store_finish()`. Cuối cùng mở [ticket_store.c dòng 422](../src/server/ticket_store.c#L422), chỉ bước ghi và `close_store()`.
 
 ```c
 pthread_mutex_lock(&store_mutex);
 ```
 
-Một worker giữ mutex trong toàn bộ giao dịch. Worker khác phải chờ và chỉ đọc dữ liệu sau khi lượt trước hoàn tất. Nếu thầy hỏi có khóa riêng khi ghi log không, mở [utils.c dòng 11](../src/common/utils.c#L11), đây là mutex khác dùng để bảo vệ các dòng log.
+Một worker giữ mutex trong toàn bộ giao dịch. Worker khác phải chờ và chỉ đọc dữ liệu sau khi lượt trước hoàn tất. Nếu thầy hỏi có khóa riêng khi ghi log không, mở [utils.c dòng 8](../src/common/utils.c#L8), đây là mutex khác dùng để bảo vệ các dòng log.
 
 ### RACE-02 — Hai người đặt hai ghế khác nhau
 
@@ -582,7 +591,7 @@ Cả hai được xác nhận. Mutex tuần tự hóa các giao dịch, mỗi ng
 Sử dụng suất #5 (Inside Out) khi chưa có booking `CONFIRMED`.
 
 1. Buyer chạy `seats 5`, ghi nhận giờ 2030-01-16 16:00.
-2. Manager mở client riêng, đăng nhập `user1` và chạy `update-showing 5 starts_at="2030-01-16 17:00"`.
+2. Manager mở client riêng, đăng nhập `user1` (mật khẩu `Manager1234`) và chạy `update-showing 5 starts_at="2030-01-16 17:00"`.
 3. Buyer chạy `book 5 A1`, nhận `SHOWING_CHANGED`.
 4. Buyer chạy `seats 5` lần nữa, nhìn thấy giờ mới.
 5. Buyer chạy `book 5 A1`, nhận mã đặt chỗ nếu ghế trống.
@@ -592,10 +601,10 @@ CLI giữ `theater_id` và `starts_at` từ `GET_SEATS`. Khi đặt ghế, CLI g
 **Mở code khi được hỏi**
 
 - [ticket_booking.c dòng 80](../src/server/ticket_booking.c#L80) — server đưa snapshot phòng và giờ vào response GET_SEATS.
-- [ticket_cli.c dòng 620](../src/client/ticket_cli.c#L620) — client ghi nhớ snapshot theo showing ID.
-- [ticket_cli.c dòng 564](../src/client/ticket_cli.c#L564) — khi `book`, client lấy snapshot đã lưu và gửi `expected_showing`.
+- [ticket_cli.c dòng 716](../src/client/ticket_cli.c#L716) — client ghi nhớ snapshot theo showing ID.
+- [ticket_cli.c dòng 651](../src/client/ticket_cli.c#L651) — khi `book`, client lấy snapshot đã lưu và gửi `expected_showing`.
 - [ticket_booking.c dòng 148](../src/server/ticket_booking.c#L148) — server phát hiện phòng hoặc giờ khác, trả `SHOWING_CHANGED`.
-- [ticket_catalog.c dòng 437](../src/server/ticket_catalog.c#L437) — Manager sửa suất mà còn booking đã xác nhận sẽ bị từ chối với `SHOWING_HAS_BOOKINGS`.
+- [ticket_catalog.c dòng 439](../src/server/ticket_catalog.c#L439) — Manager sửa suất mà còn booking đã xác nhận sẽ bị từ chối với `SHOWING_HAS_BOOKINGS`.
 
 Nếu đặt vé trước khi Manager sửa lịch, Manager nhận `SHOWING_HAS_BOOKINGS`. Khi tất cả booking của suất đã bị hủy, Manager có thể sửa phòng hoặc giờ nếu lịch mới hợp lệ.
 
@@ -749,6 +758,9 @@ Lần gọi LIST_BOOKINGS sau đó trả cùng booking với `status: "CANCELLED
 | `NOT_FOUND`           | Movie, cinema, showing hoặc booking được yêu cầu không tồn tại; booking thuộc người khác.                                                                     |
 | `SHOWING_CHANGED`     | Giờ hoặc phòng hiện tại khác thông tin `expected_showing` của Buyer.                                                                                             |
 | `SEAT_UNAVAILABLE`    | Ít nhất một ghế đã được đặt bởi booking còn hiệu lực. Toàn bộ lượt mới bị từ chối.                                                                  |
+| `SHOWING_STARTED`     | Đặt hoặc hủy vé của suất đã bắt đầu theo giờ máy server. |
+| `TOO_MANY_ATTEMPTS`   | Đăng nhập sai 5 lần liên tiếp cho cùng username từ cùng địa chỉ. Chờ 30 giây. |
+| `SERVER_BUSY`         | Server đang phục vụ đủ 100 kết nối. Phản hồi có `id: null`, sau đó kết nối bị đóng. |
 | `INTERNAL_ERROR`      | Lỗi đọc/ghi dữ liệu, dữ liệu liên quan không hợp lệ hoặc server không hoàn tất nghiệp vụ.                                                                 |
 
 `SHOWING_CONFLICT` và `SHOWING_HAS_BOOKINGS` thuộc thao tác xếp lịch của Manager, được đề cập trong RACE-03 vì có liên quan trực tiếp đến Buyer.
@@ -775,7 +787,7 @@ Ví dụ ô trống trong kết quả tìm kiếm vẫn là thành công
 
 ## 9. Giải thích log phục vụ bảo vệ
 
-Ví dụ cặp log thực tế từng xuất hiện trong dự án khi Buyer `user2` chọn ghế A5 và A3.
+Ví dụ cặp log thực tế ghi ngày 20/12/2026, khi Buyer `user2` chọn ghế A5 và A3 của suất #1. Phiên bản hiện tại trả `SHOWING_STARTED` cho suất #1 vì suất này đã chiếu. Muốn tạo lại lỗi `SEAT_UNAVAILABLE`, dùng BOOK-01 hoặc BOOK-02.
 
 ```text
 [2026-12-20 22:46:07] RECV fd=6 id=7 action=BOOK_TICKETS user_id=4 data={"showing_id":1,"seats":["A5","A3"],"expected_showing":{"theater_id":1,"starts_at":"1999-12-29 20:30"}}
@@ -808,14 +820,14 @@ Ví dụ cặp log thực tế từng xuất hiện trong dự án khi Buyer `us
 
 | Event                                       | Vị trí chính xác                                                                       | Giải thích để nói khi bảo vệ                                                                                            |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| `Ticket server listening on TCP port 123` | [server/main.c dòng 99](../src/server/main.c#L99)                                          | Server đã bind/listen thành công, dùng cổng mặc định trong [common.h dòng 4](../include/common.h#L4).                 |
-| `CONNECT fd=4 peer=...`                   | [server/main.c dòng 105](../src/server/main.c#L105), [dòng 126](../src/server/main.c#L126) | `accept()` trả file descriptor của socket mới. Server ghi số descriptor và địa chỉ IPv4 của client.                 |
-| `RECV fd=4 id=... action=... user_id=...` | [request_handler.c dòng 132](../src/server/request_handler.c#L132)                         | Sau khi đọc đủ message, handler lấy request ID, action, user ID của session và data để tạo log.                      |
+| `Ticket server listening on TCP port 43636` | [server/main.c dòng 128](../src/server/main.c#L128)                                          | Server đã bind/listen thành công ở cổng truyền trên dòng lệnh. Cổng mặc định nằm trong [common.h dòng 4](../include/common.h#L4).                 |
+| `CONNECT fd=4 peer=...`                   | [server/main.c dòng 134](../src/server/main.c#L134), [dòng 177](../src/server/main.c#L177) | `accept()` trả file descriptor của socket mới. Server ghi số descriptor và địa chỉ IPv4 của client.                 |
+| `RECV fd=4 id=... action=... user_id=...` | [request_handler.c dòng 136](../src/server/request_handler.c#L136)                         | Sau khi đọc đủ message, handler lấy request ID, action, user ID của session và data để tạo log.                      |
 | `SEND fd=4 id=... status=OK code=-`       | [request_handler.c dòng 85](../src/server/request_handler.c#L85)                           | `send_result()` tạo response JSON. Khi `result.code` rỗng, status là OK và log hiển thị dấu `-` ở trường code. |
 | `SEND ... status=ERROR code=...`          | [request_handler.c dòng 91](../src/server/request_handler.c#L91)                           | Có mã lỗi thì response chứa object `error` gồm code và message.                                                       |
 | `SEND_FAILED`                             | [request_handler.c dòng 100](../src/server/request_handler.c#L100)                         | `ticket_send_json()` báo gửi thất bại. Đây là lỗi gửi ở tầng mạng.                                               |
-| `DISCONNECT fd=4`                         | [server/main.c dòng 39](../src/server/main.c#L39)                                          | Worker kết thúc, ghi log, đóng fd và giảm số client đang hoạt động.                                                 |
-| Timestamp `[2026-12-20 ...]`              | [common/utils.c dòng 20](../src/common/utils.c#L20)                                        | Hàm `log_activity()` lấy thời gian, dùng `localtime_r()` và `strftime()` rồi in vào file và console.             |
+| `DISCONNECT fd=4`                         | [server/main.c dòng 68](../src/server/main.c#L68)                                          | Worker kết thúc, ghi log, đóng fd và giảm số client đang hoạt động.                                                 |
+| Timestamp `[2026-12-20 ...]`              | [common/utils.c dòng 18](../src/common/utils.c#L18)                                        | Hàm `log_activity()` lấy thời gian, dùng `localtime_r()` và `strftime()` rồi in vào file và console.             |
 
 Nếu được hỏi cụ thể `fd=4` ở đâu ra, mở đoạn sau trong `serve()`.
 
@@ -951,12 +963,13 @@ Các bản ghi được giữ trong sáu file JSON ở thư mục data của ser
 
 ### Hỏi — Những giới hạn của phiên bản hiện tại là gì?
 
-- Server phục vụ tối đa 100 kết nối đang hoạt động, mỗi kết nối dùng một thread.
+- Server phục vụ tối đa 100 kết nối đang hoạt động, mỗi kết nối dùng một thread. Kết nối tiếp theo nhận `SERVER_BUSY` rồi bị đóng.
 - Một message tối đa 4096 byte gồm LF, các danh sách dài sử dụng phân trang.
 - Mật khẩu demo lưu trực tiếp trong users.json; log che trường password. Giao thức sử dụng TCP và JSON Lines.
-- Ngày giờ được kiểm tra tính hợp lệ theo lịch. Phiên bản hiện tại chưa kiểm tra thời điểm hiện tại với giờ chiếu, nên suất #1 có ngày trong quá khứ vẫn có thể tra cứu và đặt ghế.
+- Suất đã chiếu vẫn hiện trong `browse` và `showings` để tra cứu. Server từ chối đặt, hủy hoặc xếp suất trong quá khứ. Giờ chiếu được so với giờ máy server, chưa xử lý nhiều múi giờ.
 - Sơ đồ sử dụng snapshot phòng và giờ chiếu để phát hiện lịch đổi; thao tác đặt nhiều ghế và hủy sử dụng vùng khóa chung.
-- Worker đọc socket kiểu blocking. Kết nối rảnh hoặc gửi dở vẫn giữ một worker do chưa có timeout đọc.
+- Worker đọc socket kiểu blocking nhưng chờ bằng `poll()` có thời hạn. Phiên rảnh bị đóng sau 30 phút, frame gửi dở sau 30 giây, và client không chịu đọc phản hồi bị ngắt sau 30 giây.
+- Một Buyer có thể đặt nhiều lượt liên tiếp, mỗi lượt tối đa 10 ghế. Chưa có giới hạn tổng số ghế cho một tài khoản.
 - Hệ thống xác nhận đặt vé bằng booking ID trong phạm vi demo. Chức năng thanh toán trực tuyến nằm ngoài nghiệp vụ hiện thực.
 
 ## 12. Đối chiếu test tự động
@@ -965,14 +978,14 @@ Các bản ghi được giữ trong sáu file JSON ở thư mục data của ser
 make test
 ```
 
-Bộ test tích hợp hiện có 64 ca qua TCP localhost, gồm cả chuẩn bị dữ liệu riêng, xác thực, phân quyền, giao thức, đặt vé đồng thời và CLI thật.
+Bộ test tích hợp hiện có 69 ca qua TCP localhost, gồm cả chuẩn bị dữ liệu riêng, xác thực, phân quyền, giao thức, đặt vé đồng thời và CLI thật.
 
 | Nhóm test liên quan             | Nội dung                                                                                                                       |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `NetworkTests` (01–06)         | Kết nối, TCP framing, JSON sai, ID, kích thước message và log.                                                            |
-| `AuthTests` (07–14, 45)        | Tài khoản, đăng nhập, session, phân quyền và đăng ký trùng đồng thời.                                            |
+| `NetworkTests` (01–06, 58–60, 67–69) | Kết nối, TCP framing, JSON sai, ID, kích thước message và log.                                                            |
+| `AuthTests` (07–14, 45, 66) | Tài khoản, đăng nhập, session, phân quyền và đăng ký trùng đồng thời.                                            |
 | `CatalogTests` (17–21)         | Tìm kiếm, bộ lọc, phân trang và xem rạp/phòng.                                                                          |
-| `BookingTests` (29–37, 49–52, 63–64) | Sơ đồ, ghế sai, đặt nhiều ghế, rollback, race condition, lịch đổi, lỗi ghi file, lưu trữ, lịch sử và hủy vé. |
+| `BookingTests` (29–37, 49–52, 63–65) | Sơ đồ, ghế sai, đặt nhiều ghế, rollback, race condition, lịch đổi, lỗi ghi file, lưu trữ, lịch sử và hủy vé. |
 | `CliTests` (38–44, 47, 62)     | Demo qua CLI, nhập sai, UI, kết nối và phản hồi, ghế đã hết, rạp mới.                                               |
 
 Chạy riêng nhóm đặt vé

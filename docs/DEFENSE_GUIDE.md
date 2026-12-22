@@ -1,6 +1,6 @@
 # Hướng dẫn chạy demo và bảo vệ IT4062
 
-Bản này đối chiếu mã nguồn trên nhánh `trace-and-docs-sync` tại `8719ec6` cùng các sửa đổi CLI và test có trong thư mục làm việc ngày **21/12/2026**. Phiên bản này có **17 action**, dùng **TCP IPv4, JSON Lines UTF-8, một worker thread mỗi kết nối và lưu dữ liệu trong tệp JSON**. Admin tạo rạp và phòng cho danh mục mới.
+Bản này đối chiếu mã nguồn trên nhánh `trace-and-docs-sync` tại `d6f1470` cùng các sửa đổi có trong thư mục làm việc ngày **22/12/2026**. Phiên bản này có **19 action**, dùng **TCP IPv4, JSON Lines UTF-8, một worker thread mỗi kết nối và lưu dữ liệu trong tệp JSON**. Admin tạo rạp và phòng cho danh mục mới.
 
 [Trang môn học của giảng viên](https://users.soict.hust.edu.vn/linhtd/courses/NetworkProg/) mô tả bài bảo vệ gồm giới thiệu ngắn về ứng dụng và thiết kế, demo, cùng báo cáo nêu thiết kế và đánh giá. Bảng điểm bên dưới theo bản rubric 11 mục mà nhóm ghi trong [TEST_CASES.md](../tests/TEST_CASES.md#đối-chiếu-rubric). Đề gốc riêng của lớp chưa có trong các tài liệu đã đối chiếu. Điểm trong bảng là trọng số, còn kết quả chạy là bằng chứng kỹ thuật.
 
@@ -8,20 +8,20 @@ Bản này đối chiếu mã nguồn trên nhánh `trace-and-docs-sync` tại `
 
 | Mục trong rubric | Điểm | Bằng chứng trong demo | Ca tự động liên quan |
 | --- | ---: | --- | --- |
-| Kết nối socket client/server | 2 | Client báo kết nối, Guest gửi lệnh nhận phản hồi. Hai Buyer mở hai kết nối riêng. | 01–05, 38, 43, 59–60 |
-| Log tin nhận và tin gửi | 1 | Một cặp `RECV` và `SEND` của `BOOK_TICKETS` có cùng `fd` và `id`. Log đăng nhập che mật khẩu. | 01, 06, 58 |
+| Kết nối socket client/server | 2 | Client báo kết nối, Guest gửi lệnh nhận phản hồi. Hai Buyer mở hai kết nối riêng. | 01–05, 38, 43, 59–60, 67, 69 |
+| Log tin nhận và tin gửi | 1 | Một cặp `RECV` và `SEND` của `BOOK_TICKETS` có cùng `fd` và `id`. Log đăng nhập che mật khẩu. | 01, 06, 58, 68 |
 | Tạo tài khoản Buyer | 1 | `register buyer_a` tạo tài khoản. Đăng ký lại từ Guest trả `USERNAME_TAKEN`. | 07, 12–13, 38, 41 |
-| Đăng nhập | 1 | Sai mật khẩu trả `INVALID_CREDENTIALS`. Đúng mật khẩu trả người dùng và role. | 08, 37–39, 41 |
+| Đăng nhập | 1 | Sai mật khẩu trả `INVALID_CREDENTIALS`. Đúng mật khẩu trả người dùng và role. | 08, 37–39, 41, 66 |
 | Tìm phim theo tên | 2 | `search "đẠI dƯƠNG"` trả `Đại Dương`. Từ khóa không khớp cho danh sách rỗng. | 17, 20, 38 |
 | Lọc phim theo loại, địa điểm, giờ | 2 | Thể loại `Phiêu lưu`, địa điểm `Da Nang`, ngày và giờ `19:30` chỉ khớp suất #2. | 18–21, 38 |
-| Xem sơ đồ và đặt một hoặc nhiều ghế | 3 | A đặt A1+A2. B đặt B1+A2 bị từ chối, B1 còn trống và đặt riêng được. | 29–37, 42, 44, 49–52, 62 |
+| Xem sơ đồ và đặt một hoặc nhiều ghế | 3 | A đặt A1+A2. B đặt B1+A2 bị từ chối, B1 còn trống và đặt riêng được. | 29–37, 42, 44, 49–52, 62–65 |
 | Thêm phim với tên, mô tả, thời lượng | 2 | Manager tạo phim tiếng Việt dài 120 phút. Script đối chiếu cả ba trường trong `movies.json`. | 15–16, 38, 48 |
 | Công bố suất theo phòng và khung giờ | 2 | Một yêu cầu tạo hai suất ở hai phòng. Cùng phòng chồng giờ trả `SHOWING_CONFLICT`. Một slot lỗi làm cả lô thất bại. | 22–25, 28, 38, 57, 62 |
 | Sửa suất chiếu | 2 | Đổi suất #2 sang 19:30 trước khi có vé. Thử lại sau đặt vé nhận `SHOWING_HAS_BOOKINGS`. | 26–27, 34–35, 38, 42 |
 | Admin tạo tài khoản và quản lý quyền | 2 | Admin tạo tài khoản Buyer rồi cấp quyền Manager. Lần thử hạ quyền Admin cuối bị từ chối. | 09–14, 38, 45–46 |
 | **Tổng trọng số** | **20** | **Có kịch bản và ca tự động cho cả 11 mục** | |
 
-`LIST_CINEMAS`, `ADD_CINEMA`, `ADD_THEATER` hỗ trợ chuẩn bị danh mục cho luồng trên. Giao diện web là cách trình diễn thêm. Nếu dùng web, browser đi qua WebSocket tới Python bridge, bridge chuyển JSON Lines qua TCP đến cùng server C. [Chạy web và Network Inspector](../web/README.md).
+`LIST_CINEMAS`, `ADD_CINEMA`, `ADD_THEATER` hỗ trợ chuẩn bị danh mục cho luồng trên. `LIST_BOOKINGS` và `CANCEL_BOOKING` là phần làm thêm ngoài đề: Buyer xem lại và hủy vé của mình, xem cảnh 9 trong [DEMO.md](DEMO.md). Giao diện web là cách trình diễn thêm. Nếu dùng web, browser đi qua WebSocket tới Python bridge, bridge chuyển JSON Lines qua TCP đến cùng server C. [Chạy web và Network Inspector](../web/README.md).
 
 ## Chạy trước buổi bảo vệ
 
@@ -39,7 +39,7 @@ python3 scripts/defense_demo.py
 Các dòng kết quả cần thấy theo thứ tự:
 
 ```text
-Ran 64 tests in ...s
+Ran 69 tests in ...s
 OK
 ```
 
@@ -202,26 +202,31 @@ Kết quả mong đợi là `Ran 8 tests` và `OK`. Chạy bằng tài khoản W
 | Restart có mất dữ liệu hay phiên không? | **37** kiểm tra dữ liệu còn và kết nối mới cần đăng nhập. |
 | Giới hạn 4096 tính ký tự hay byte? | **48** thử frame 4096 byte gồm LF với tiếng Việt và emoji, chia giữa byte của chữ Đ. Frame 4097 byte nhận `MESSAGE_TOO_LARGE`, request sau vẫn chạy. |
 | Nếu client gửi dở hoặc để phiên rảnh? | **60** dùng timeout ngắn trong môi trường thử. Server ghi `TIMEOUT` và đóng socket. Client đang hoạt động vẫn nhận phản hồi. |
+| Có dò mật khẩu liên tục được không? | **66** nhập sai 5 lần rồi thử mật khẩu đúng, nhận `TOO_MANY_ATTEMPTS`. Tài khoản khác vẫn đăng nhập được. |
+| Client thứ 101 thấy gì? | **67** mở đủ 100 kết nối. Kết nối tiếp theo nhận `SERVER_BUSY`, log ghi `REFUSED`. Khi có chỗ trống, server nhận client mới. |
+| Client gửi mà không bao giờ đọc phản hồi? | **69** làm đầy bộ đệm gửi. Server ngắt client đó sau thời hạn và ghi `SEND_FAILED`, client khác không bị ảnh hưởng. |
+| Đặt vé suất đã chiếu? | **65** nhận `SHOWING_STARTED` khi đặt hoặc hủy, `INVALID_REQUEST` khi xếp lịch trong quá khứ. |
 
 ## Câu trả lời ngắn và nội dung báo cáo
 
 - **Vì sao chọn TCP?** TCP cho dòng byte theo thứ tự và socket kết nối làm nơi gắn session. Nhóm tự quy định ranh giới message bằng LF, tích lũy byte tới khi có một dòng hoàn chỉnh. [Mã framing](../src/common/ticket_protocol.c).
 - **Tại sao hai thread không cấp cùng một ghế?** Mỗi kết nối có worker riêng. Vùng đọc, kiểm tra và ghi dùng mutex cùng khóa file `.tickets.lock`. Lượt sau đọc dữ liệu đã được lượt trước lưu. [Vùng khóa và ghi tệp](../src/server/ticket_store.c).
 - **Tại sao nói all-or-nothing?** Server kiểm tra hết ghế rồi mới nối một booking chứa cả mảng ghế. Lượt thành công được lưu bằng tệp tạm, `fsync` tệp và `rename`. Nếu kiểm tra hay lưu thất bại, server trả lỗi. Tính nguyên tử được kiểm chứng trong phạm vi một lượt ghi và các ca hiện có. [Đặt vé](../src/server/ticket_booking.c) · [Lưu tệp](../src/server/ticket_store.c).
-- **Mất phản hồi sau khi gửi đủ request thì sao?** Booking có thể đã được lưu. ID dùng đối chiếu response và log. Ca 50 cho thấy gửi lại có thể nhận `SEAT_UNAVAILABLE` và client hiện cần đối chiếu sơ đồ hoặc log để xác minh. [Tình huống còn mở](RELIABILITY.md#các-trường-hợp-còn-mở).
+- **Mất phản hồi sau khi gửi đủ request thì sao?** Booking có thể đã được lưu. ID dùng đối chiếu response và log. Buyer đăng nhập lại và gõ `bookings` để biết lượt đặt đã lưu hay chưa. Ca 50 cho thấy gửi lại có thể nhận `SEAT_UNAVAILABLE`. [Tình huống còn mở](RELIABILITY.md#các-trường-hợp-còn-mở).
 - **Truyền và lưu mật khẩu thế nào?** Phiên bản demo truyền JSON trực tiếp qua TCP, lưu mật khẩu nguyên văn trong `users.json` và che trong `server.log`. Raw trace có thể hiện mật khẩu. Để trình bày message, ưu tiên `BOOK_TICKETS` hoặc dùng tài khoản mẫu, bật trace theo nhu cầu. [Giao thức](PROTOCOL.md) · [Mã in frame](../src/common/ticket_protocol.c).
+- **Có dò được tên tài khoản không?** `LOGIN` trả cùng một lỗi cho sai tên và sai mật khẩu. `REGISTER` vẫn cho biết tên đã có qua `USERNAME_TAKEN`, giống nhiều hệ thống thật. Việc dò mật khẩu bị chậm lại vì sau 5 lần sai phải chờ 30 giây.
 - **Web có thay server TCP không?** Web dùng bridge để chuyển WebSocket sang kết nối TCP riêng cho mỗi tab. Quyền, xếp lịch và đặt vé vẫn do server C kiểm tra. [Web UI](../web/README.md).
 
 Bố cục báo cáo đề xuất gồm yêu cầu và ma trận đối chiếu, kiến trúc Client–Server, hợp đồng JSON Lines, state machine, cách bảo vệ dữ liệu khi nhiều client đặt vé, kết quả kiểm thử và giới hạn. Dùng một ví dụ `BOOK_TICKETS` xuyên suốt từ request, vùng xử lý ghế, log đến `booking_id`. Tài liệu tham chiếu cho phần kỹ thuật là [kiến trúc](ARCHITECTURE.md), [giao thức](PROTOCOL.md) và [xử lý đồng thời](RELIABILITY.md).
 
 ## Kết quả chuẩn bị và điểm cần thống nhất trên slide
 
-| Kiểm tra ngày 21/12/2026 | Quan sát trên WSL Ubuntu, TCP localhost |
+| Kiểm tra ngày 22/12/2026 | Quan sát trên WSL Ubuntu, TCP localhost |
 | --- | --- |
-| Build sạch với `-Werror` | **62/62**, 6,217 giây cho bộ test |
-| Build ASan/UBSan, tắt LeakSanitizer | **62/62**, 6,675 giây cho bộ test |
+| Build sạch với `-Werror` | **69/69**, 10,204 giây cho bộ test |
+| Build ASan/UBSan, tắt LeakSanitizer | **69/69**, 13,736 giây cho bộ test |
 | Script demo trên dữ liệu mới | **PASS**. CLI, log, tệp JSON và kết quả restart khớp kỳ vọng. |
 
-- **Dùng bản Implementation Progress v2** cho số liệu hiện tại, nhất là slide 34–35. Bản Design Review có mô hình lưu trữ và tài khoản cũ, gồm `password_hash`. Khi bảo vệ, mô tả tệp JSON cùng khóa và ghi thay tệp.
+- **Dùng bản Implementation Progress v2** cho số liệu hiện tại, nhất là slide 35–36. Bản Design Review có mô hình lưu trữ và tài khoản cũ, gồm `password_hash`. Khi bảo vệ, mô tả tệp JSON cùng khóa và ghi thay tệp.
 - Báo cáo demo lưu ảnh và log các lượt chạy trước, có kết quả **60/60** và bộ dữ liệu khác. Khi trích bằng chứng, ghi phiên bản và ngày chạy. Số đo ở bảng trên áp dụng cho lượt chạy mới, còn kết quả các ảnh cũ thuộc lần ghi tương ứng. [Báo cáo và ảnh trước đó](demo-report/REPORT.md).
-- Nêu rõ giới hạn kiểm chứng. Bản chạy này dùng TCP localhost trong WSL. Kịch bản hai máy và Web UI có hướng dẫn riêng. Chức năng giữ ghế có thời hạn, thanh toán và hủy vé nằm ngoài luồng hiện tại. [Demo chi tiết](DEMO.md) · [Script thuyết trình đầy đủ theo 36 slide](PRESENTATION_SCRIPT.md).
+- Nêu rõ giới hạn kiểm chứng. Bản chạy này dùng TCP localhost trong WSL. Kịch bản hai máy và Web UI có hướng dẫn riêng. Giữ ghế có thời hạn, thanh toán, TLS và băm mật khẩu nằm ngoài phiên bản hiện tại. [Demo chi tiết](DEMO.md) · [Script thuyết trình đầy đủ theo 37 slide](PRESENTATION_SCRIPT.md).

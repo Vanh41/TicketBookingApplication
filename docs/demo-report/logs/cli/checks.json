@@ -5,7 +5,7 @@
   "terminal": "server",
   "cmd": "make; --init-admin; server 43636",
   "expected": "An admin account is configured. · Ticket server listening on TCP port 43636",
-  "actual": "make: Nothing to be done for 'all'.\n[2026-12-20 17:22:11] INIT_ADMIN status=STARTED\n[2026-12-20 17:22:11] INIT_ADMIN status=CREATED user_id=1 username=admin\nAn admin account is configured.\n[2026-12-20 17:22:11] Ticket server listening on TCP port 43636",
+  "actual": "make: Nothing to be done for 'all'.\n[2026-12-22 02:22:35] INIT_ADMIN status=STARTED\n[2026-12-22 02:22:35] INIT_ADMIN status=CREATED user_id=1 username=admin\nAn admin account is configured.\n[2026-12-22 02:22:35] Ticket server listening on TCP port 43636",
   "pass": true,
   "detail": "",
   "note": ""
@@ -16,7 +16,7 @@
   "terminal": "clients",
   "cmd": "./bin/client 127.0.0.1 43636",
   "expected": "Menu Guest (mỗi client) · server in CONNECT fd=N",
-  "actual": "staff: [menu] Movie tickets | Guest\nbuyer_a: [menu] Movie tickets | Guest\nbuyer_b: [menu] Movie tickets | Guest\nbuyer_a_new: [menu] Movie tickets | Guest",
+  "actual": "staff: [menu] Movie tickets | Guest\nbuyer_a: [menu] Movie tickets | Guest\nbuyer_b: [menu] Movie tickets | Guest\nbuyer_a_new: [menu] Movie tickets | Guest\nstaff_new: [menu] Movie tickets | Guest",
   "pass": true,
   "detail": "",
   "note": ""
@@ -192,7 +192,7 @@
   "terminal": "server",
   "cmd": "trace RECV/SEND cùng id",
   "expected": "Có cặp RECV fd=N | {\"id\":k,...} và SEND fd=N | {\"id\":k,...}",
-  "actual": "[17:22:12.607] RECV fd=4 | {\"id\":2,\"action\":\"LOGIN\",\"data\":{\"username\":\"admin\",\"password\":\"Admin1234\"}}\n[17:22:12.608] SEND fd=4 | {\"id\":2,\"status\":\"OK\",\"data\":{\"user_id\":1,\"role\":\"ADMIN\"}}",
+  "actual": "[02:22:36.607] RECV fd=4 | {\"id\":2,\"action\":\"LOGIN\",\"data\":{\"username\":\"admin\",\"password\":\"Admin1234\"}}\n[02:22:36.608] SEND fd=4 | {\"id\":2,\"status\":\"OK\",\"data\":{\"user_id\":1,\"role\":\"ADMIN\"}}",
   "pass": true,
   "detail": "",
   "note": ""
@@ -610,7 +610,7 @@
   "terminal": "server",
   "cmd": "trace BOOK_TICKETS suất 1",
   "expected": "Hai RECV BOOK_TICKETS suất 1 từ hai fd khác nhau, cách nhau vài ms",
-  "actual": "[17:22:36.448] RECV fd=7 | {\"id\":2,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":1,\"seats\":[\"B3\",\"B2\"]}}\n[17:22:36.448] RECV fd=8 | {\"id\":2,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":1,\"seats\":[\"B1\",\"B2\"]}}",
+  "actual": "[02:23:00.605] RECV fd=7 | {\"id\":2,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":1,\"seats\":[\"B3\",\"B2\"]}}\n[02:23:00.605] RECV fd=8 | {\"id\":2,\"action\":\"BOOK_TICKETS\",\"data\":{\"showing_id\":1,\"seats\":[\"B1\",\"B2\"]}}",
   "pass": true,
   "detail": "",
   "note": "cách nhau 0.0 ms"
@@ -709,7 +709,7 @@
   "terminal": "server",
   "cmd": "trace frame ghép",
   "expected": "Một dòng RECV duy nhất chứa frame đầy đủ",
-  "actual": "[17:22:42.171] RECV fd=7 | {\"id\":7,\"action\":\"LOGOUT\",\"data\":{}}",
+  "actual": "[02:23:06.382] RECV fd=7 | {\"id\":7,\"action\":\"LOGOUT\",\"data\":{}}",
   "pass": true,
   "detail": "",
   "note": ""
@@ -720,10 +720,10 @@
   "terminal": "observer",
   "cmd": "frame bỏ dở không LF",
   "expected": "cat không in gì, kết thúc sau khoảng 10 s",
-  "actual": "real\t0m10.010s\nuser\t0m0.002s\nsys\t0m0.000s",
+  "actual": "real\t0m10.003s\nuser\t0m0.002s\nsys\t0m0.002s",
   "pass": true,
   "detail": "",
-  "note": "real 10.010 s"
+  "note": "real 10.003 s"
  },
  {
   "id": "7-5",
@@ -731,7 +731,7 @@
   "terminal": "server",
   "cmd": "trace timeout",
   "expected": "TIMEOUT fd=N incomplete request rồi DISCONNECT fd=N",
-  "actual": "[2026-12-20 17:22:36] DISCONNECT fd=8\n[2026-12-20 17:22:52] TIMEOUT fd=8 incomplete request\n[2026-12-20 17:22:52] DISCONNECT fd=8",
+  "actual": "[2026-12-22 02:23:00] DISCONNECT fd=8\n[2026-12-22 02:23:16] TIMEOUT fd=8 incomplete request\n[2026-12-22 02:23:16] DISCONNECT fd=8",
   "pass": true,
   "detail": "",
   "note": ""
@@ -742,7 +742,7 @@
   "terminal": "observer",
   "cmd": "grep LOGIN trong server.log",
   "expected": "Mật khẩu là <redacted>",
-  "actual": "[2026-12-20 17:22:12] RECV fd=4 id=2 action=LOGIN user_id=0 data={\"username\":\"admin\",\"password\":\"<redacted>\"}\n[2026-12-20 17:22:12] SEND fd=4 id=2 action=LOGIN status=OK code=- response={\"id\":2,\"status\":\"OK\",\"data\":{\"user_id\":1,\"role\":\"ADMIN\"}}\n[2026-12-20 17:22:18] RECV fd=4 id=16 action=LOGIN user_id=0 data={\"username\":\"manager\",\"password\":\"<redacted>\"}\n[2026-12-20 17:22:31] SEND fd=5 id=17 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":17,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}\n[2026-12-20 17:22:34] SEND fd=6 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}\n[2026-12-20 17:22:36] SEND fd=8 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat B2 is already booked.\"}}\n[2026-12-20 17:22:37] SEND fd=5 id=23 action=BOOK_TICKETS status=ERROR code=SHOWING_CHANGED response={\"id\":23,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_CHANGED\",\"message\":\"The showing changed. Open the seat map again before booking.\"}}\n[2026-12-20 17:22:52] TIMEOUT fd=8 incomplete request",
+  "actual": "[2026-12-22 02:22:36] RECV fd=4 id=2 action=LOGIN user_id=0 data={\"username\":\"admin\",\"password\":\"<redacted>\"}\n[2026-12-22 02:22:36] SEND fd=4 id=2 action=LOGIN status=OK code=- response={\"id\":2,\"status\":\"OK\",\"data\":{\"user_id\":1,\"role\":\"ADMIN\"}}\n[2026-12-22 02:22:42] RECV fd=4 id=16 action=LOGIN user_id=0 data={\"username\":\"manager\",\"password\":\"<redacted>\"}\n[2026-12-22 02:22:55] SEND fd=5 id=17 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":17,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}\n[2026-12-22 02:22:58] SEND fd=6 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}\n[2026-12-22 02:23:00] SEND fd=8 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat B2 is already booked.\"}}\n[2026-12-22 02:23:01] SEND fd=5 id=23 action=BOOK_TICKETS status=ERROR code=SHOWING_CHANGED response={\"id\":23,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_CHANGED\",\"message\":\"The showing changed. Open the seat map again before booking.\"}}\n[2026-12-22 02:23:16] TIMEOUT fd=8 incomplete request",
   "pass": true,
   "detail": "",
   "note": ""
@@ -753,7 +753,7 @@
   "terminal": "observer",
   "cmd": "grep lỗi trong server.log",
   "expected": "Có SEAT_UNAVAILABLE, SHOWING_CHANGED, TIMEOUT",
-  "actual": "[2026-12-20 17:22:12] RECV fd=4 id=2 action=LOGIN user_id=0 data={\"username\":\"admin\",\"password\":\"<redacted>\"}\n[2026-12-20 17:22:12] SEND fd=4 id=2 action=LOGIN status=OK code=- response={\"id\":2,\"status\":\"OK\",\"data\":{\"user_id\":1,\"role\":\"ADMIN\"}}\n[2026-12-20 17:22:18] RECV fd=4 id=16 action=LOGIN user_id=0 data={\"username\":\"manager\",\"password\":\"<redacted>\"}\n[2026-12-20 17:22:31] SEND fd=5 id=17 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":17,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}\n[2026-12-20 17:22:34] SEND fd=6 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}\n[2026-12-20 17:22:36] SEND fd=8 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat B2 is already booked.\"}}\n[2026-12-20 17:22:37] SEND fd=5 id=23 action=BOOK_TICKETS status=ERROR code=SHOWING_CHANGED response={\"id\":23,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_CHANGED\",\"message\":\"The showing changed. Open the seat map again before booking.\"}}\n[2026-12-20 17:22:52] TIMEOUT fd=8 incomplete request",
+  "actual": "[2026-12-22 02:22:36] RECV fd=4 id=2 action=LOGIN user_id=0 data={\"username\":\"admin\",\"password\":\"<redacted>\"}\n[2026-12-22 02:22:36] SEND fd=4 id=2 action=LOGIN status=OK code=- response={\"id\":2,\"status\":\"OK\",\"data\":{\"user_id\":1,\"role\":\"ADMIN\"}}\n[2026-12-22 02:22:42] RECV fd=4 id=16 action=LOGIN user_id=0 data={\"username\":\"manager\",\"password\":\"<redacted>\"}\n[2026-12-22 02:22:55] SEND fd=5 id=17 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":17,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}\n[2026-12-22 02:22:58] SEND fd=6 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat A2 is already booked.\"}}\n[2026-12-22 02:23:00] SEND fd=8 id=2 action=BOOK_TICKETS status=ERROR code=SEAT_UNAVAILABLE response={\"id\":2,\"status\":\"ERROR\",\"error\":{\"code\":\"SEAT_UNAVAILABLE\",\"message\":\"Seat B2 is already booked.\"}}\n[2026-12-22 02:23:01] SEND fd=5 id=23 action=BOOK_TICKETS status=ERROR code=SHOWING_CHANGED response={\"id\":23,\"status\":\"ERROR\",\"error\":{\"code\":\"SHOWING_CHANGED\",\"message\":\"The showing changed. Open the seat map again before booking.\"}}\n[2026-12-22 02:23:16] TIMEOUT fd=8 incomplete request",
   "pass": true,
   "detail": "",
   "note": ""
@@ -797,7 +797,7 @@
   "terminal": "server",
   "cmd": "khởi động lại server",
   "expected": "Ticket server listening on TCP port 43636",
-  "actual": "[2026-12-20 17:22:52] Ticket server listening on TCP port 43636",
+  "actual": "[2026-12-22 02:23:16] Ticket server listening on TCP port 43636",
   "pass": true,
   "detail": "",
   "note": ""
@@ -827,12 +827,122 @@
  {
   "id": "9-1",
   "scene": "Cảnh 9",
+  "terminal": "buyer_a_new",
+  "cmd": "cinemas",
+  "expected": "#1 · Cinema Hanoi · #2 · Cinema Da Nang",
+  "actual": "#1 Cinema Hanoi | Hanoi\n#2 Cinema Da Nang | Da Nang",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "9-2",
+  "scene": "Cảnh 9",
+  "terminal": "buyer_a_new",
+  "cmd": "bookings",
+  "expected": "Chỉ vé của Buyer A, đều CONFIRMED, không có #2",
+  "actual": "Booking #1 | Đại Dương | CONFIRMED\n  Showing #2 | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30\n  Seats: A1 A2 | Booked at 2026-12-22 02:22:54\nBooking #4 | Đại Dương | CONFIRMED\n  Showing #3 | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 20:30\n  Seats: C1 | Booked at 2026-12-22 02:23:02",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "9-3",
+  "scene": "Cảnh 9",
+  "terminal": "buyer_a_new",
+  "cmd": "cancel-booking 2",
+  "expected": "NOT_FOUND: Booking not found.",
+  "actual": "NOT_FOUND: Booking not found.",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "9-4",
+  "scene": "Cảnh 9",
+  "terminal": "buyer_a_new",
+  "cmd": "cancel-booking 4",
+  "expected": "Booking #4 cancelled.",
+  "actual": "Booking #4 cancelled.",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "9-5",
+  "scene": "Cảnh 9",
+  "terminal": "buyer_a_new",
+  "cmd": "bookings",
+  "expected": "Lượt #4 còn trong lịch sử, CANCELLED",
+  "actual": "Booking #1 | Đại Dương | CONFIRMED\n  Showing #2 | Cinema Da Nang / Room 2 | Da Nang | 2030-01-15 19:30\n  Seats: A1 A2 | Booked at 2026-12-22 02:22:54\nBooking #4 | Đại Dương | CANCELLED\n  Showing #3 | Cinema Hanoi / Room 1 | Hanoi | 2030-01-15 20:30\n  Seats: C1 | Booked at 2026-12-22 02:23:02",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "9-6",
+  "scene": "Cảnh 9",
+  "terminal": "buyer_a_new",
+  "cmd": "seats 3",
+  "expected": "C1 trống trở lại",
+  "actual": "Theater #1, 2030-01-15 20:30\nScreen\n A1  A2  A3  A4  A5  A6  A7  A8  A9  A10\n B1  B2  B3  B4  B5  B6  B7  B8  B9  B10\n C1  C2  C3  C4  C5  C6  C7  C8  C9  C10\n D1  D2  D3  D4  D5  D6  D7  D8  D9  D10\n E1  E2  E3  E4  E5  E6  E7  E8  E9  E10\n F1  F2  F3  F4  F5  F6  F7  F8  F9  F10\nXX = booked. Choose available labels with the book command.",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "9-7",
+  "scene": "Cảnh 9",
+  "terminal": "staff_new",
+  "cmd": "login manager Manager1234",
+  "expected": "Logged in as MANAGER (user #2).",
+  "actual": "Logged in as MANAGER (user #2).",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "9-8",
+  "scene": "Cảnh 9",
+  "terminal": "staff_new",
+  "cmd": "update-showing 3 starts_at=\"2030-01-15 20:00\"",
+  "expected": "Showing #3 updated to theater #1 at 2030-01-15 20:00.",
+  "actual": "Showing #3 updated to theater #1 at 2030-01-15 20:00.",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "9-9",
+  "scene": "Cảnh 9",
+  "terminal": "staff_new",
+  "cmd": "add-showing 1 1 \"1999-12-29 20:30\"",
+  "expected": "INVALID_REQUEST: A showing must start in the future.",
+  "actual": "INVALID_REQUEST: A showing must start in the future.",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "10-1",
+  "scene": "Cảnh 10",
+  "terminal": "observer",
+  "cmd": "6 lần đăng nhập sai",
+  "expected": "5 INVALID_CREDENTIALS rồi TOO_MANY_ATTEMPTS",
+  "actual": "INVALID_CREDENTIALS: Invalid username or password.\nINVALID_CREDENTIALS: Invalid username or password.\nINVALID_CREDENTIALS: Invalid username or password.\nINVALID_CREDENTIALS: Invalid username or password.\nINVALID_CREDENTIALS: Invalid username or password.\nTOO_MANY_ATTEMPTS: Too many failed logins. Try again in 30 seconds.",
+  "pass": true,
+  "detail": "",
+  "note": ""
+ },
+ {
+  "id": "11-1",
+  "scene": "Cảnh 11",
   "terminal": "observer",
   "cmd": "tests 33, 51, 59, 60",
   "expected": "Ran 4 tests · OK",
-  "actual": "\ntest_59_server_keeps_accepting_after_running_out_of_descriptors (__main__.NetworkTests.test_59_server_keeps_accepting_after_running_out_of_descriptors) ... ok\ntest_60_read_timeouts_close_idle_and_incomplete_requests (__main__.NetworkTests.test_60_read_timeouts_close_idle_and_incomplete_requests) ... ok\n----------------------------------------------------------------------\nRan 4 tests in 3.689s\nOK",
+  "actual": "\ntest_59_server_keeps_accepting_after_running_out_of_descriptors (__main__.NetworkTests.test_59_server_keeps_accepting_after_running_out_of_descriptors) ... ok\ntest_60_read_timeouts_close_idle_and_incomplete_requests (__main__.NetworkTests.test_60_read_timeouts_close_idle_and_incomplete_requests) ... ok\n----------------------------------------------------------------------\nRan 4 tests in 3.699s\nOK",
   "pass": true,
   "detail": "",
-  "note": "3.8 s"
+  "note": "3.9 s"
  }
 ]
