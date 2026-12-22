@@ -1,0 +1,58 @@
+\section{Introduction and Requirements}
+
+\subsection{Problem and Objectives}
+
+A cinema sells a fixed number of seats for each showing, and many people may want the same seats at the same time. Over a network, each customer decides from a seat map that may be out of date a moment after it was sent. A booking system therefore has to solve three problems together:
+
+\begin{itemize}
+\item \textbf{Communication.} TCP delivers a stream of bytes, not messages \cite{rfc9293}, so the application must define where a message ends, what it contains and how errors are reported.
+\item \textbf{Concurrency.} Many clients are served at once, and a slow or silent client must not stop the others.
+\item \textbf{Consistency.} Checking that seats are free and reserving them must act as one step, so that no seat is sold twice.
+\end{itemize}
+
+The objective of the project is a complete client--server application in C that solves these problems with sockets and threads: a documented application protocol, a concurrent server, all-or-nothing booking, three user roles checked by the server, and repeatable tests of every requirement.
+
+\subsection{Scope and Technologies}
+
+The system is meant for a small cinema chain with one central server. Online payment, temporary seat holding, updates pushed to clients and several servers are outside the scope. Traffic is not encrypted and passwords are stored as plain text, so the program is suitable only for a trusted network (Section~\ref{sec:limits}).
+
+Client and server are written in C (GCC 15.2, Make) with POSIX sockets over IPv4, POSIX threads and json-c 0.18 \cite{jsonc}. Data is stored in six JSON files. No network framework or database is used, so all communication and locking is visible in our own code. The tests are written in Python 3.14, and everything runs on Ubuntu 26.04 under WSL\,2.
+
+\subsection{Actors and Functional Requirements}
+
+Figure~\ref{fig:usecase} and Table~\ref{tab:functional} show what each actor can do. Roles are separate, not ordered: an administrator does not automatically have the rights of a manager or buyer.
+
+\begin{figure}[!htbp]
+\centering
+\scalebox{0.82}{\input{figures/usecase}}
+\caption{Use case diagram. Listing cinemas and rooms and logging out are open to all logged-in roles and are left out for readability.}
+\label{fig:usecase}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{P{2.4cm}L}
+\toprule
+Actor & Functions\\
+\midrule
+Guest & Register, always as a buyer; log in\\
+Buyer & Search movies by title; browse showings by genre, location, date and time in any combination; view a seat map; book 1--10 seats in one request; list* and cancel* own bookings\\
+Sales manager & Add a movie with title, genre, duration and description; announce up to ten showings at once; change the room or time of a showing; search and browse\\
+Administrator & Create accounts with any role; change roles; add cinemas* and rooms*. The first administrator is created on the server machine with \code{--init-admin}\\
+System & Log every message received and sent; keep data after a restart; limit repeated failed logins*\\
+\bottomrule
+\end{tabularx}
+\caption{Functional requirements by actor. Items marked * are additions to the assignment.}
+\label{tab:functional}
+\end{table}
+
+\subsection{Non-functional Requirements and Business Rules}
+
+The server supports up to 100 clients at once. Malformed input, lost connections and failed disk writes must neither stop it nor damage data, a success reply is sent only after the change has been saved, and the role is checked on every request. The main business rules are:
+
+\begin{itemize}
+\item A room has 1--26 rows and 1--20 columns; a seat label is a row letter and a column number, such as \code{B7}. A request books 1--10 distinct seats, and if any of them is taken, none is booked.
+\item Two showings in one room may not overlap, based on the duration of the movie. A new showing may start exactly when the previous one ends.
+\item A showing must start in the future. After it has started, seats can be neither booked nor cancelled. Its room and time cannot change while it has confirmed bookings.
+\item Buyers see and cancel only their own bookings. A cancelled booking stays in the history, and its seats become free. At least one administrator must always remain.
+\end{itemize}

@@ -1,0 +1,38 @@
+\section{System Architecture and Design}
+
+\subsection{Overall Architecture}
+
+The system uses a centralized client--server architecture (Figure~\ref{fig:arch}), because the decision ``is this seat free?'' needs a single authority. A client keeps one TCP connection for the whole session. In the server, the main thread accepts connections and one worker thread serves each client. Every access to the data files passes through one lock.
+
+\begin{figure}[!htbp]
+\centering
+\scalebox{0.86}{\input{figures/arch}}
+\caption{System architecture. Each worker serves one TCP connection; the store lock lets one request at a time read and change the data files. All threads write to the log.}
+\label{fig:arch}
+\end{figure}
+
+\textbf{Client.} The terminal client shows a menu for the current role. A table maps each command to an action, the allowed roles and a usage line. The client builds the request, waits for the response with the same \code{id} and prints the result. It remembers only the role and the room and time of each seat map it has shown. The server never relies on this information for security.
+
+\textbf{Server.} A worker owns its socket, a receive buffer and a session with the user ID (0 for a guest) and the client address. Closing the connection therefore also ends the login. Each request passes through one pipeline: (1)~read a frame up to its line feed; (2)~check UTF-8, JSON and the three main fields; (3)~take the lock and load the data files; (4)~look up the current role and compare it with the action table; (5)~run the handler, which validates its input and changes data in memory; (6)~save the changed file and release the lock; (7)~send and log the response.
+
+The lock is released before the reply is sent, so a client with a slow connection cannot keep others waiting. Because the role is read for every request, a role change applies at once, even on open connections.
+
+\subsection{Data Storage Design}
+
+Figure~\ref{fig:erd} shows the six entities. Each is stored as an array of objects in its own file, for example \code{bookings.json}, and IDs are never reused. The server checks references, unique usernames, overlapping showings and free seats itself while it holds the lock. A booking keeps its seats in one array, so a booking of three seats is one record and is saved by one write. Seats have no records of their own: the size of the room defines the labels, and the taken seats are collected from the confirmed bookings. No second copy of the seat status can become inconsistent.
+
+\begin{figure}[!htbp]
+\centering
+\scalebox{0.88}{\input{figures/erd}}
+\caption{Entity relationship diagram. Primary keys are underlined, foreign keys in italics.}
+\label{fig:erd}
+\end{figure}
+
+\subsection{Design Decisions}
+
+\begin{itemize}
+\item \textbf{TCP instead of UDP.} A booking must arrive complete and in order. UDP would require our own acknowledgements, retransmission and duplicate detection.
+\item \textbf{One thread per client.} Workers are simple sequential code and share memory, so a mutex can coordinate them. An event loop would be more complex than 100 clients require.
+\item \textbf{JSON Lines instead of a binary format.} Messages can be read in the trace and typed by hand, and new fields are easy to add. The cost is larger messages and parsing time.
+\item \textbf{Files instead of a database.} The data is easy to inspect, but each request reads the files again, so requests become slower as the data grows.
+\end{itemize}

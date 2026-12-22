@@ -1,0 +1,8 @@
+\section{Conclusion and Future Work}
+\label{sec:limits}
+
+The project delivers a working ticket booking system in C with a documented protocol of 19 actions and 17 error codes, up to 100 concurrent clients, and bookings that are never sold twice or saved in part. The main lesson was that correct communication and correct data are separate problems: TCP delivers two requests reliably, but only the critical section decides which of them gets the seat.
+
+\textbf{Limitations.} Traffic is not encrypted, passwords are stored as plain text, and \act{REGISTER} reveals whether a username exists. One lock serializes all requests, and each request reads all files. The directory is not flushed after \code{rename()}, so a power failure could bring back the previous version of a file. A paused server terminal blocks the trace and with it all clients, unless \code{TICKET_TRACE=0} is set. A buyer may book a whole room, and clients are not informed when a seat map changes.
+
+\textbf{Future work}, in order of priority: (1)~TLS \cite{rfc8446} and salted password hashes, for example with PBKDF2 \cite{rfc8018}; (2)~an embedded database such as SQLite with indexes and transactions; (3)~finer locking, so that independent requests run in parallel; (4)~payment with seats held for a few minutes; (5)~live updates of the seat map sent by the server.

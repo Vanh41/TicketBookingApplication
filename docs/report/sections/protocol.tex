@@ -1,0 +1,184 @@
+\section{Application Protocol Design}
+\label{sec:protocol}
+
+\subsection{Protocol Overview}
+
+Table~\ref{tab:design} answers the six questions that the lecture notes of the course ask about an application protocol \cite[Section 4.3]{lecturenotes}. The protocol is \textbf{stateful}: the server remembers who logged in on a connection. It follows a \textbf{request--response} pattern: every frame, valid or not, receives exactly one response, in the order of the requests.
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{P{5.7cm}L}
+\toprule
+Design question & Our protocol\\
+\midrule
+Text or binary messages? & Text: one JSON object per line, encoded in UTF-8\\
+Is the server passive or active? & Passive; only \act{SERVER_BUSY} is sent without a request\\
+One or several requests at a time? & In order on one connection, parallel across connections\\
+Does it use sessions? & One session per TCP connection: guest or logged in\\
+How are users authenticated? & Username and password; five failures cause a 30\,s wait\\
+Is the protocol secured? & No encryption; roles are checked on every request\\
+\bottomrule
+\end{tabularx}
+\caption{Design questions from the lecture notes and the choices made.}
+\label{tab:design}
+\end{table}
+
+\subsection{Message Format}
+
+A request contains \code{id}, \code{action} and \code{data}. A response repeats the \code{id} and contains a \code{status} with either \code{data} or \code{error} (Table~\ref{tab:fields}). As a running example, this report follows a real booking from our demonstration on 22 December 2026, in which \code{buyer_a} books seats A1 and A2 of showing 2. Below are the request, its success response, and the error response when the same buyer asked for the same seats again. Long messages are wrapped for printing; on the wire each one is a single line.
+
+\begin{lstlisting}[language=json]
+{"id":15,"action":"BOOK_TICKETS","data":{"showing_id":2,"seats":["A1","A2"],"expected_showing":{"theater_id":4,"starts_at":"2030-01-15 19:30"}}}
+{"id":15,"status":"OK","data":{"booking_id":1}}
+{"id":17,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat A2 is already booked."}}
+\end{lstlisting}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{P{1.4cm}P{1.8cm}P{2.6cm}L}
+\toprule
+Field & Used in & Type & Meaning and constraints\\
+\midrule
+\code{id} & Both & Integer or null & Chosen by the client, at least 1; null if none was valid\\
+\code{action} & Request & String & One of the 19 action names, case-sensitive\\
+\code{data} & Both & Object & Parameters or result; may be empty but not missing\\
+\code{status} & Response & String & \code{OK} or \code{ERROR}\\
+\code{error} & Response & Object & Fixed \code{code} for programs, \code{message} for people\\
+\bottomrule
+\end{tabularx}
+\caption{Fields of the request and response messages.}
+\label{tab:fields}
+\end{table}
+
+\subsection{Message Framing over TCP}
+
+TCP does not keep the boundaries of \code{send()} calls: a message can arrive in pieces, and several messages can arrive together (Figure~\ref{fig:framing}). We end each message with a line feed, \code{0x0A}. It cannot appear inside a frame by accident, because JSON requires a line feed in a string to be escaped as \texttt{\textbackslash n} \cite{rfc8259}, and all bytes of multi-byte UTF-8 characters are 0x80 or higher \cite{rfc3629}.
+
+\begin{figure}[!htbp]
+\centering
+\scalebox{0.82}{\input{figures/framing}}
+\caption{Message framing. The receiver collects bytes until it finds a line feed and keeps the rest for the next frame.}
+\label{fig:framing}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Size limit.} A frame has at most 4096 bytes including the line feed. A longer one is skipped and answered with \act{MESSAGE_TOO_LARGE}; the connection continues with the next frame.
+\item \textbf{Partial receive and send.} Incomplete frames and surplus bytes stay in the receive buffer. \code{send_all()} continues after a partial \code{send()} until the whole frame has been handed to TCP.
+\item \textbf{Large results.} Lists are divided into pages of at most 30 items that fit into one frame. The client sends \code{next_after_id} back as \code{after_id} to get the next page.
+\end{itemize}
+
+\subsection{Protocol Message Specification}
+
+Table~\ref{tab:actions} specifies all 19 actions; the role is G for guest, B for buyer, M for sales manager and A for administrator. Each slot, \code{showing} and \code{expected_showing} object contains \code{theater_id} and \code{starts_at}, and \act{UPDATE_SHOWING} needs at least one of these two fields. A username has 3--20 letters, digits or underscores, and a password 6--32 characters without spaces. A title has 1--100 characters, a genre 1--30 and a description up to 500; the duration is 1--500 minutes. \code{starts_at} has the form \code{YYYY-MM-DD HH:MM} in the local time of the server. Control characters are not allowed in text. Title search matches part of a title and ignores case, also for Vietnamese letters. Browse filters are combined with AND, and genre and location must match a complete value.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.0}
+\begin{tabularx}{\textwidth}{P{2.95cm}P{1.15cm}LP{4.75cm}}
+\toprule
+Action & Role & Request \code{data} (optional fields in brackets) & Response \code{data}\\
+\midrule
+\multicolumn{4}{l}{\textbf{Authentication}}\\
+\act{REGISTER} & G & username, password & user\_id\\
+\act{LOGIN} & G & username, password & user\_id, role\\
+\act{LOGOUT} & B M A & none & none\\
+\midrule
+\multicolumn{4}{l}{\textbf{Movie discovery}}\\
+\act{SEARCH_MOVIES} & B M & title, [after\_id] & movies[\,], [next\_after\_id]\\
+\act{BROWSE_MOVIES} & B M & [genre], [location], [date], [time], [after\_id] & showings[\,], [next\_after\_id]\\
+\act{GET_SHOWINGS} & B M & movie\_id, [after\_id] & showings[\,], [next\_after\_id]\\
+\midrule
+\multicolumn{4}{l}{\textbf{Ticket booking}}\\
+\act{GET_SEATS} & B & showing\_id & layout, booked[\,], showing\\
+\act{BOOK_TICKETS} & B & showing\_id, seats[1--10], [expected\_showing] & booking\_id\\
+\act{LIST_BOOKINGS} & B & [after\_id] & bookings[\,], [next\_after\_id]\\
+\act{CANCEL_BOOKING} & B & booking\_id & booking\_id\\
+\midrule
+\multicolumn{4}{l}{\textbf{Movie management}}\\
+\act{ADD_MOVIE} & M & title, genre, duration, description & movie\_id\\
+\act{ADD_SHOWING} & M & movie\_id, slots[1--10] & showing\_ids[\,]\\
+\act{UPDATE_SHOWING} & M & showing\_id, [theater\_id], [starts\_at] & showing\\
+\midrule
+\multicolumn{4}{l}{\textbf{User management}}\\
+\act{CREATE_USER} & A & username, password, role & user\_id\\
+\act{SET_ROLE} & A & user\_id, new\_role & user\_id, role\\
+\midrule
+\multicolumn{4}{l}{\textbf{Cinema management}}\\
+\act{LIST_CINEMAS} & B M A & [after\_id] & cinemas[\,], [next\_after\_id]\\
+\act{LIST_THEATERS} & B M A & [cinema\_id], [after\_id] & theaters[\,], [next\_after\_id]\\
+\act{ADD_CINEMA} & A & name, location & cinema\_id\\
+\act{ADD_THEATER} & A & cinema\_id, name, rows, columns & theater\_id\\
+\bottomrule
+\end{tabularx}
+\caption{Specification of the 19 protocol actions.}
+\label{tab:actions}
+\end{table}
+
+\subsection{Protocol State Machine}
+
+Every connection starts as a guest and becomes a logged-in session after a successful \act{LOGIN} (Figure~\ref{fig:state}). \act{REGISTER} creates an account but does not change the state; in interactive use, the client then sends \act{LOGIN} by itself. An action that is not allowed in the current state, or a malformed frame, returns an error and leaves the state unchanged.
+
+\begin{figure}[!htbp]
+\centering
+\scalebox{0.8}{\input{figures/state}}
+\caption{State machine of one connection. Labels have the form \emph{request / response}.}
+\label{fig:state}
+\end{figure}
+
+\subsection{Message Sequence Diagrams}
+
+\textbf{Login and booking.} Figure~\ref{fig:seqbook} shows the running example. The client returns the room and time from the \act{GET_SEATS} response as \code{expected_showing}. If a manager has moved the showing in the meantime, the server answers \act{SHOWING_CHANGED}, so nobody buys a ticket for a time they did not see.
+
+\begin{figure}[!htbp]
+\centering
+\scalebox{0.78}{\input{figures/seq_book}}
+\caption{Sequence of login, seat map and booking.}
+\label{fig:seqbook}
+\end{figure}
+
+\textbf{Concurrent conflict.} In Figure~\ref{fig:seqrace}, two buyers ask for overlapping seats at the same moment. The second worker reads the data after the first booking has been saved, finds that B2 is taken and saves nothing, not even B1, which is still free. Section~\ref{sec:evidence} shows the recorded messages.
+
+\begin{figure}[!htbp]
+\centering
+\scalebox{0.78}{\input{figures/seq_race}}
+\caption{Two overlapping bookings. The store lock lets exactly one succeed.}
+\label{fig:seqrace}
+\end{figure}
+
+\subsection{Error Codes and Exception Handling}
+
+Table~\ref{tab:errors} lists the 17 error codes. An error never leaves a partial change, and apart from \act{SERVER_BUSY} the connection stays open. If the connection breaks before a booking response arrives, the buyer can log in again and check \act{LIST_BOOKINGS}. Repeating the request is safe, because the seats are already taken; cancelling the same booking twice returns \code{OK} both times.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.0}
+\begin{tabularx}{\textwidth}{P{4.1cm}LP{4.7cm}}
+\toprule
+Error code & Cause & Client action or effect\\
+\midrule
+\act{INVALID_REQUEST} & Bad JSON, UTF-8, field, type or value & Correct the request\\
+\act{MESSAGE_TOO_LARGE} & Frame longer than 4096 bytes & Send less; frame is skipped\\
+\act{UNKNOWN_ACTION} & Action name not in the table & Correct the name\\
+\act{NOT_LOGGED_IN} & Guest used an action that needs a login & Log in\\
+\act{PERMISSION_DENIED} & Wrong role, or last administrator & Use another account\\
+\midrule
+\act{INVALID_CREDENTIALS} & Unknown username or wrong password & Try again; failure is counted\\
+\act{TOO_MANY_ATTEMPTS} & Five failures for one name and address & Wait up to 30 seconds\\
+\act{USERNAME_TAKEN} & Username already exists & Choose another name\\
+\midrule
+\act{INVALID_FILTER} & Unknown genre or place, bad date or time & Correct the filter\\
+\act{NOT_FOUND} & No such ID, or booking of another buyer & Check the ID\\
+\act{SHOWING_CONFLICT} & Overlap with a showing in the same room & Choose another time or room\\
+\act{SHOWING_HAS_BOOKINGS} & Showing has confirmed bookings & Create another showing\\
+\midrule
+\act{SHOWING_CHANGED} & Room or time is not the expected one & Open the seat map again\\
+\act{SHOWING_STARTED} & Booking or cancelling after the start & Choose a later showing\\
+\act{SEAT_UNAVAILABLE} & At least one seat is taken & Choose others; none booked\\
+\midrule
+\act{SERVER_BUSY} & 100 clients are already connected & Try later; connection is closed\\
+\act{INTERNAL_ERROR} & Data could not be read or saved & Try later; old file is kept\\
+\bottomrule
+\end{tabularx}
+\caption{Error codes, their causes and how to react.}
+\label{tab:errors}
+\end{table}

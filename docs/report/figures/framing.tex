@@ -1,0 +1,16 @@
+\begin{tikzpicture}[seg/.style={draw=boxline,minimum height=7mm,font=\footnotesize\ttfamily,inner sep=2pt,align=center},lf/.style={seg,fill=lock,minimum width=6.5mm}]
+\node[note,anchor=east] at (-0.2,2.9) {Sent by client};
+\node[seg,fill=boxfill,minimum width=54mm,anchor=west] (a) at (0,2.9) {request 14};\node[lf,right=0 of a] (al) {LF};
+\node[seg,fill=boxfill,minimum width=60mm,right=0 of al] (b) {request 15};\node[lf,right=0 of b] (bl) {LF};
+\node[note,anchor=east] at (-0.2,1.5) {Received by \texttt{recv()}};
+\node[seg,minimum width=30mm,anchor=west] (r1) at (0,1.5) {bytes 1};
+\node[seg,minimum width=62mm,right=1.5mm of r1] (r2) {bytes 2};
+\node[seg,minimum width=30mm,right=1.5mm of r2] (r3) {bytes 3};
+\node[note,anchor=east] at (-0.2,0.1) {After framing};
+\node[seg,fill=boxfill,minimum width=54mm,anchor=west] (m1) at (0,0.1) {complete frame 14};
+\node[seg,fill=boxfill,minimum width=60mm,anchor=west] (m2) at (6.7,0.1) {complete frame 15};
+\draw[arr] (r1.south)--(m1.north -| r1.south);
+\draw[arr] ($(r2.south west)+(9mm,0)$)--($(m1.north east)+(-8mm,0)$);
+\draw[arr] ($(r2.south east)+(-12mm,0)$)--($(m2.north west)+(12mm,0)$);
+\draw[arr] (r3.south)--(m2.north -| r3.south);
+\end{tikzpicture}

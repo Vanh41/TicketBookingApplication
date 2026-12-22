@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-22",
+  "cpu": "AMD Ryzen AI 7 H 350 w/ Radeon 860M",
+  "cores": 16,
+  "kernel": "6.6.114.1-microsoft-standard-WSL2",
+  "samples": 100,
+  "clients": 20,
+  "seconds": 2,
+  "load": [
+    {
+      "bookings": 0,
+      "file_kib": 0,
+      "read": {
+        "median_ms": 0.16,
+        "p95_ms": 0.25
+      },
+      "book": {
+        "median_ms": 5.04,
+        "p95_ms": 6.16
+      },
+      "requests_per_second": 4513
+    },
+    {
+      "bookings": 1000,
+      "file_kib": 173,
+      "read": {
+        "median_ms": 1.74,
+        "p95_ms": 2.55
+      },
+      "book": {
+        "median_ms": 6.02,
+        "p95_ms": 8.67
+      },
+      "requests_per_second": 514
+    },
+    {
+      "bookings": 5000,
+      "file_kib": 868,
+      "read": {
+        "median_ms": 9.2,
+        "p95_ms": 12.0
+      },
+      "book": {
+        "median_ms": 19.51,
+        "p95_ms": 26.56
+      },
+      "requests_per_second": 111
+    },
+    {
+      "bookings": 10000,
+      "file_kib": 1737,
+      "read": {
+        "median_ms": 20.84,
+        "p95_ms": 26.77
+      },
+      "book": {
+        "median_ms": 33.47,
+        "p95_ms": 46.87
+      },
+      "requests_per_second": 53
+    }
+  ],
+  "race": {
+    "rounds": 200,
+    "rivals": 8,
+    "rounds_with_one_winner": 200,
+    "loser_codes": [
+      "SEAT_UNAVAILABLE"
+    ],
+    "seats_saved": 200,
+    "duplicate_seats": 0
+  }
+}

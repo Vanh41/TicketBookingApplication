@@ -1,0 +1,79 @@
+% IT4062 project report. Build with XeLaTeX (Overleaf: Menu > Compiler > XeLaTeX) or: tectonic main.tex
+% Names, student IDs, lecturer and semester are in team.tex.
+\documentclass[12pt,a4paper]{article}
+\usepackage[left=54pt,right=53pt,top=52pt,bottom=62pt,footskip=30pt]{geometry}
+\usepackage{fontspec}
+\newfontfamily\termes{texgyretermes}[Extension=.otf,UprightFont=*-regular,BoldFont=*-bold,ItalicFont=*-italic,BoldItalicFont=*-bolditalic,Ligatures=TeX]
+\usepackage{amsmath,amssymb,graphicx,xcolor,booktabs,tabularx,array,multirow,caption,float,enumitem,needspace}
+\usepackage{listings,tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,fit,backgrounds,calc}
+\usepackage[colorlinks=true,linkcolor=linkblue,citecolor=linkblue,urlcolor=linkblue,bookmarksnumbered=true]{hyperref}
+\hypersetup{pdftitle={Online Movie Ticket Booking System},pdfsubject={IT4062 Network Programming project report}}
+\definecolor{linkblue}{RGB}{26,26,166}
+\definecolor{hustred}{RGB}{190,30,45}
+\definecolor{boxfill}{RGB}{243,243,252}
+\definecolor{boxline}{RGB}{120,120,165}
+\definecolor{lock}{RGB}{253,240,222}
+\definecolor{codebg}{RGB}{248,248,248}
+\urlstyle{tt}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt plus 2pt minus 1pt}
+\setlist{nosep,leftmargin=2em,topsep=2pt}
+\captionsetup{font=normalsize,skip=6pt}
+\renewcommand{\arraystretch}{1.08}
+\setlength{\textfloatsep}{14pt plus 3pt minus 3pt}
+\setlength{\intextsep}{10pt plus 3pt minus 2pt}
+\setlength{\floatsep}{10pt plus 3pt minus 2pt}
+\renewcommand{\topfraction}{0.9}\renewcommand{\bottomfraction}{0.8}\renewcommand{\textfraction}{0.08}\renewcommand{\floatpagefraction}{0.75}
+\makeatletter\setlength{\@fptop}{0pt}\setlength{\@fpsep}{22pt}\makeatother
+\emergencystretch=2em
+\widowpenalty=10000\clubpenalty=10000
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\act}[1]{{\small\texttt{\detokenize{#1}}}}
+\newcommand{\todo}[1]{\textcolor{hustred}{[#1]}}
+
+\lstdefinelanguage{json}{morestring=[b]",stringstyle=\color{linkblue}}
+\lstset{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},frame=single,rulecolor=\color{black!25},
+  breaklines=true,breakatwhitespace=false,breakindent=12pt,columns=fullflexible,keepspaces=true,
+  showstringspaces=false,aboveskip=6pt,belowskip=6pt,xleftmargin=4pt,xrightmargin=4pt,framesep=4pt,captionpos=b}
+\lstdefinestyle{c}{language=C,keywordstyle=\color{linkblue}\bfseries,commentstyle=\color{black!55}\itshape,stringstyle=\color{hustred},
+  morekeywords={size_t,TicketResult,TicketStore,ssize_t,pthread_t}}
+
+\tikzset{
+  box/.style={draw=boxline,fill=boxfill,rounded corners=1.5pt,align=center,font=\small,inner sep=4pt,minimum height=7mm},
+  file/.style={draw=boxline,fill=white,align=center,font=\footnotesize\ttfamily,inner sep=3pt,minimum height=6mm},
+  arr/.style={-{Stealth[length=2mm]},semithick},
+  dbl/.style={{Stealth[length=2mm]}-{Stealth[length=2mm]},semithick},
+  note/.style={font=\footnotesize,align=center},
+  life/.style={dashed,black!55},
+  msg/.style={-{Stealth[length=2mm]},semithick},
+  mtext/.style={font=\footnotesize,above,inner sep=1.5pt},
+}
+
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{14pt plus 3pt minus 3pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt plus 3pt minus 2pt}{4pt}
+
+\begin{document}
+\input{team}
+\input{sections/cover}
+
+\setcounter{page}{1}
+\setcounter{tocdepth}{2}
+{\setlength{\parskip}{0pt}\tableofcontents}
+\newpage
+\input{sections/introduction}
+\input{sections/architecture}
+\input{sections/protocol}
+\input{sections/implementation}
+\input{sections/testing}
+\input{sections/conclusion}
+\input{sections/contributions}
+\input{sections/references}
+\appendix
+\input{sections/appendix}
+\end{document}

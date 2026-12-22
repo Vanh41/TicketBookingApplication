@@ -1,0 +1,18 @@
+\begin{tikzpicture}[hd/.style={box,minimum width=27mm}]
+\node[hd] (b) at (0,0) {Buyer B}; \node[hd] (t7) at (3.9,0) {Worker, \texttt{fd=7}}; \node[hd] (l) at (7.2,0) {Store lock}; \node[hd] (t8) at (10.5,0) {Worker, \texttt{fd=8}}; \node[hd] (a) at (14.4,0) {Buyer A};
+\foreach \n in {b,t7,l,t8,a} \draw[life] (\n.south)--(\n |- 0,-6.6);
+\newcommand{\m}[4]{\draw[msg] (#1 |- 0,#3)-- node[mtext]{#4} (#2 |- 0,#3);}
+\m{b}{t7}{-1.0}{\texttt{BOOK} B3, B2}
+\m{a}{t8}{-1.0}{\texttt{BOOK} B1, B2}
+\m{t7}{l}{-1.5}{lock}
+\m{t8}{l}{-1.9}{lock (waits)}
+\draw[fill=lock,draw=boxline] (3.77,-1.6) rectangle (4.03,-3.35);
+\node[note,fill=white,inner sep=1pt,anchor=west,align=left] at (4.15,-2.5) {B3 and B2 are free:\\save booking 3};
+\m{t7}{l}{-3.3}{unlock}
+\m{t7}{b}{-3.8}{\texttt{OK}, booking 3}
+\draw[fill=lock,draw=boxline] (10.37,-3.45) rectangle (10.63,-5.2);
+\node[note,fill=white,inner sep=1pt,anchor=east,align=right] at (10.25,-4.35) {reads the new file:\\B2 is taken, nothing saved};
+\m{t8}{l}{-5.15}{unlock}
+\m{t8}{a}{-5.7}{\texttt{SEAT\_UNAVAILABLE}}
+\node[note] at (7.2,-6.35) {\fcolorbox{black!30}{white}{Result: B2 and B3 belong to Buyer B; B1 stays free}};
+\end{tikzpicture}

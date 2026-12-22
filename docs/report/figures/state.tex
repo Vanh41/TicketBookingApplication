@@ -1,0 +1,16 @@
+\begin{tikzpicture}[st/.style={draw=boxline,fill=boxfill,rounded corners=8pt,align=center,font=\small,minimum width=34mm,minimum height=13mm}]
+\node[circle,fill=black,inner sep=2.4pt] (s) at (0,0) {};
+\node[st] (g) at (3.9,0) {\textbf{Guest}\\\footnotesize\texttt{user\_id = 0}};
+\node[st] (a) at (11.3,0) {\textbf{Logged in}\\\footnotesize Buyer, Manager or Admin};
+\node[st,minimum height=9mm] (c) at (7.6,-3.1) {\textbf{Closed}};
+\draw[arr] (s)-- node[above,font=\footnotesize,align=center]{TCP\\connect} (g);
+\draw[arr] ([yshift=2.5mm]g.east)-- node[above,font=\footnotesize]{\texttt{LOGIN} / OK} ([yshift=2.5mm]a.west);
+\draw[arr] ([yshift=-2.5mm]a.west)-- node[below,font=\footnotesize]{\texttt{LOGOUT} / OK} ([yshift=-2.5mm]g.east);
+\draw[arr] ([xshift=-6mm]g.north) to[out=115,in=65,looseness=3.2] node[above,font=\footnotesize,align=center]{\texttt{REGISTER}, failed login,\\other action / \texttt{NOT\_LOGGED\_IN}} ([xshift=6mm]g.north);
+\draw[arr] ([xshift=-6mm]a.north) to[out=115,in=65,looseness=3.2] node[above,font=\footnotesize,align=center]{allowed action / OK or error,\\other action / \texttt{PERMISSION\_DENIED}} ([xshift=6mm]a.north);
+\draw[arr] (g.south) to[out=-90,in=170] ([yshift=1mm]c.west);
+\draw[arr] (a.south) to[out=-90,in=0] (c.east);
+\node[note] at (7.6,-1.75) {client closes, idle 30 min,\\unfinished frame 30 s,\\blocked send 30 s};
+\draw[arr] (s.south) to[out=-80,in=190] ([yshift=-2mm]c.west);
+\node[note,anchor=east] at (0.35,-2.2) {100 clients already\\connected /\\\texttt{SERVER\_BUSY}};
+\end{tikzpicture}

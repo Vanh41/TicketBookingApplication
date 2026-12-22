@@ -1,0 +1,15 @@
+\begin{tikzpicture}[uc/.style={draw=boxline,fill=boxfill,ellipse,align=center,font=\footnotesize,inner sep=1pt,minimum width=34mm,minimum height=7.6mm},
+ actor/.pic={\draw[semithick] (0,0.62) circle (0.17) (0,0.45)--(0,0) (-0.27,0.3)--(0.27,0.3) (0,0)--(-0.22,-0.34) (0,0)--(0.22,-0.34);}]
+\foreach \n/\x/\y/\t in {reg/0/4.5/Register,log/0/3.6/Log in,seats/0/2.3/View seat map,book/0/1.4/Book seats,hist/0/0.5/List or cancel bookings,
+ acc/5.0/4.5/Create account,role/5.0/3.6/Assign role,cin/5.0/2.7/Add cinema or room,movie/5.0/1.6/Add movie,add/5.0/0.7/Announce showings,upd/5.0/-0.2/Modify showing,
+ search/2.5/-1.2/Search movies,browse/2.5/-2.1/Browse showings} \node[uc] (\n) at (\x,\y) {\t};
+\begin{scope}[on background layer]\node[draw=black!50,inner sep=8pt,fit=(reg)(hist)(acc)(cin)(add)(browse),label={[font=\small\bfseries]above:Ticket booking system}] {};\end{scope}
+\pic at (-4.6,3.9) {actor};\node[note] at (-4.6,3.3) {Guest};
+\pic at (-4.6,0.7) {actor};\node[note] at (-4.6,0.1) {Buyer};
+\pic at (9.8,3.5) {actor};\node[note] at (9.8,2.9) {Administrator};
+\pic at (9.8,0.3) {actor};\node[note] at (9.8,-0.3) {Sales manager};
+\foreach \u in {reg,log} \draw (-4.25,4.15)--(\u.west);
+\foreach \u in {seats,book,hist,search,browse} \draw (-4.25,0.95)--(\u.west);
+\foreach \u in {acc,role,cin} \draw (9.45,3.75)--(\u.east);
+\foreach \u in {movie,add,upd,search,browse} \draw (9.45,0.55)--(\u.east);
+\end{tikzpicture}

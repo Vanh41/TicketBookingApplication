@@ -1,0 +1,13 @@
+\begin{tikzpicture}[ent/.style={draw=boxline,fill=white,rectangle split,rectangle split parts=2,rectangle split part fill={boxfill,white},align=left,font=\footnotesize,inner sep=3.5pt,text width=33mm},card/.style={font=\footnotesize,fill=white,inner sep=1pt}]
+\node[ent] (cin) at (0,0) {\textbf{Cinema}\nodepart{two}\underline{id}\\name, location};
+\node[ent] (the) at (5.6,0) {\textbf{Theater}\nodepart{two}\underline{id}, \emph{cinema\_id}\\name, rows, columns};
+\node[ent] (sho) at (11.2,0) {\textbf{Showing}\nodepart{two}\underline{id}, \emph{movie\_id}\\\emph{theater\_id}, starts\_at};
+\node[ent] (use) at (0,-2.7) {\textbf{User}\nodepart{two}\underline{id}, username\\password, role};
+\node[ent] (boo) at (5.6,-2.7) {\textbf{Booking}\nodepart{two}\underline{id}, \emph{user\_id}\\\emph{showing\_id}, seats[\,]\\created\_at, status};
+\node[ent] (mov) at (11.2,-2.7) {\textbf{Movie}\nodepart{two}\underline{id}, title, genre\\duration, description};
+\draw (cin)-- node[card,pos=.12,above=1pt]{1} node[card,pos=.86,above=1pt]{N} node[above=1pt,font=\footnotesize\itshape]{has} (the);
+\draw (the)-- node[card,pos=.12,above=1pt]{1} node[card,pos=.86,above=1pt]{N} node[above=1pt,font=\footnotesize\itshape]{hosts} (sho);
+\draw (mov)-- node[card,pos=.15,right=1pt]{1} node[card,pos=.85,right=1pt]{N} node[left=2pt,font=\footnotesize\itshape]{is shown in} (sho);
+\draw (use)-- node[card,pos=.12,above=1pt]{1} node[card,pos=.86,above=1pt]{N} node[above=1pt,font=\footnotesize\itshape]{makes} (boo);
+\draw (sho.south west)-- node[card,pos=.1,left=3pt]{1} node[card,pos=.88,above=2pt]{N} node[above left=0pt,font=\footnotesize\itshape]{receives} (boo.north east);
+\end{tikzpicture}

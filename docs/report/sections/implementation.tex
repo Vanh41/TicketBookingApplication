@@ -1,0 +1,93 @@
+\section{System Implementation}
+
+\subsection{Source Code Organization}
+
+The source code has 3,215 lines of C, including 151 lines of header files. Table~\ref{tab:modules} describes the modules. Client and server share the code in \code{common/}, so both use the same framing and trace output.
+
+\begin{table}[!htbp]
+\centering\small
+\renewcommand{\arraystretch}{1.0}
+\begin{tabularx}{\textwidth}{P{4.9cm}>{\raggedleft\arraybackslash}p{1.1cm}L}
+\toprule
+Module & Lines & Responsibility\\
+\midrule
+\code{client/main.c} & 80 & Check address and port, connect\\
+\code{client/ticket_cli.c} & 825 & Menu, command table, requests, display of results\\
+\code{common/ticket_protocol.c} & 289 & Framing, JSON and UTF-8 checks, message trace\\
+\code{common/network.c}, \code{utils.c} & 74 & Send all bytes of a frame; log file with its own mutex\\
+\code{server/main.c} & 253 & Listening socket, threads, connection limit, timeouts\\
+\code{server/request_handler.c} & 193 & Action table, roles, dispatch, responses, request log\\
+\code{server/ticket_auth.c} & 231 & Accounts, login, roles, limit on failed logins\\
+\code{server/ticket_catalog.c} & 469 & Movies, showings, cinemas, rooms, lists and pages\\
+\code{server/ticket_booking.c} & 211 & Seat map, booking, cancellation\\
+\code{server/ticket_store.c} & 439 & JSON files, store lock, atomic save, dates and text\\
+\bottomrule
+\end{tabularx}
+\caption{Source code modules in \code{src/}, without header files.}
+\label{tab:modules}
+\end{table}
+
+\subsection{Sockets and Concurrent Request Processing}
+
+The server follows the usual steps of a TCP server \cite{chapter4,stevens}: \code{socket()}, \code{SO_REUSEADDR} for an immediate restart, \code{bind()}, \code{listen()} and a loop around \code{accept()}. For each connection it creates a detached thread with \code{pthread_create()}. An atomic counter tracks the active clients; when 100 are connected, the next one receives \act{SERVER_BUSY} and is closed.
+
+The loop survives the failure of a single connection. If file descriptors run out, it waits 100\,ms and tries again. The server also ignores \code{SIGPIPE}, so writing to a closed connection returns an error instead of ending the process.
+
+The dispatcher finds each action in a table that holds its name, allowed roles and handler. Every valid request follows the path in Listing~\ref{lst:dispatch}, so no handler can forget the role check or the lock.
+
+\begin{lstlisting}[style=c,float=!htbp,caption={Dispatch of a valid request (\texttt{request\_handler.c}, shortened).},label=lst:dispatch]
+if (ticket_store_open(&store, false) != 0) {      /* lock and load files */
+    result = ticket_store_error();
+} else {
+    session->store = &store;
+    result = authorize(session, action);          /* current role from users.json */
+    if (!result.code)
+        result = action->handle(session, data);   /* for example ticket_book() */
+    result = ticket_store_finish(&store, result); /* save if changed, unlock */
+    session->store = NULL;
+}
+...
+return send_result(fd, id, action_name, result);  /* reply after unlocking */
+\end{lstlisting}
+
+\textbf{Authentication.} \act{LOGIN} compares the password with the stored one, which is plain text in this version, and saves the user ID in the session. An unknown username and a wrong password give the same error. After five failures for one username from one IP address, further attempts are refused for 30 seconds. Because the address is counted too, a stranger on another machine cannot lock the owner out.
+
+\subsection{Synchronization and Atomic Booking}
+
+Booking is a check followed by a write. Without protection, two threads could both read that B2 is free and then both save a booking for it. The steps from reading the files to replacing them therefore form one critical section, protected by two locks. A \code{pthread} mutex stops the other threads of the server \cite{chapter6}. An exclusive \code{flock()} on \code{data/.tickets.lock} stops other processes, such as a second server started by mistake in the same directory. The mutex is always taken first, and both are held until the data has been saved.
+
+Listing~\ref{lst:book} shows the central part of \code{ticket_book()}. All checks come before the first change, and the complete seat list is saved as one record in one file, so a booking of several seats is all-or-nothing. The comparison with \code{expected_showing} detects a seat map that has become out of date. The same lock protects scheduling: two managers cannot create overlapping showings, and a showing cannot be moved while a buyer is booking it.
+
+\begin{lstlisting}[style=c,float=!htbp,caption={Checks and booking inside the critical section (\texttt{ticket\_booking.c}, shortened).},label=lst:book]
+if (expected_theater && (expected_theater != theater_id ||
+                         strcmp(expected_start, ticket_string(showing, "starts_at"))))
+    return ticket_error("SHOWING_CHANGED", "The showing changed. ...");
+if (ticket_start_passed(ticket_string(showing, "starts_at")))
+    return ticket_error("SHOWING_STARTED", "This showing has already started. ...");
+TicketResult availability = check_seats(store, showing_id, seats, count);
+if (availability.code)
+    return availability;                          /* one taken seat rejects all */
+...
+json_object_object_add(booking, "seats", json_object_get(selection));
+int booking_id = ticket_append(store, "bookings", booking);
+\end{lstlisting}
+
+\subsection{Data Persistence and Reliability}
+
+\textbf{Atomic file updates.} The server writes the new content to a temporary file, calls \code{fsync()} and replaces the old file with \code{rename()} (Listing~\ref{lst:write}). A reader sees either the old or the new file, never a mixture \cite{posix}. If writing fails, for example because the disk is full, the old file stays valid and the client receives \act{INTERNAL_ERROR}. Each request changes at most one file, so no transaction over several files is needed.
+
+\begin{lstlisting}[style=c,float=!htbp,caption={Atomic replacement of a data file (\texttt{ticket\_store.c}, shortened).},label=lst:write]
+int fd = mkstemp(temporary);                      /* data/bookings.json.tmp.XXXXXX */
+int failed = json_object_to_fd(fd, rows, flags) != 0 || write(fd, "\n", 1) != 1
+             || fsync(fd) != 0;
+if (close(fd) != 0 && !failed)
+    failed = 1;
+if (!failed && rename(temporary, path) == 0)
+    return 0;                                     /* new file is complete and visible */
+unlink(temporary);                                /* old file is still in place */
+return -1;
+\end{lstlisting}
+
+\textbf{Logging.} Client and server print every frame as it is on the wire, as a \code{SEND} or \code{RECV} line with a time stamp; control bytes are shown as codes such as \texttt{\textbackslash x1B}. The server also writes \code{data/server.log} with the date, connection, request ID, action, user and result. Passwords are replaced with \code{<redacted>} in this file, but are visible in the console trace, which can be switched off with \code{TICKET_TRACE=0}.
+
+\textbf{Timeouts and lost connections.} A worker waits with \code{poll()} before each \code{recv()}. An idle session is closed after 30 minutes. A frame must be complete within 30 seconds of its first byte, so sending one byte at a time does not extend the limit. \code{SO_SNDTIMEO} ends a \code{send()} that is blocked for 30 seconds. If a client disconnects in the middle of a frame, nothing is saved; after a complete booking request, the booking remains valid.

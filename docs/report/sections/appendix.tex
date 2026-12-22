@@ -1,0 +1,44 @@
+\section{Building and Running the Program}
+
+The server stores its files in \code{data/} below the directory in which it is started. Without an argument it uses port 123, which needs root rights, so we use port 43636. On Ubuntu:
+
+\begin{lstlisting}
+sudo apt install build-essential pkg-config libjson-c-dev python3
+make
+./bin/server --init-admin admin      # create the first administrator
+./bin/server 43636                   # start the server
+./bin/client 127.0.0.1 43636         # in one or more other terminals
+\end{lstlisting}
+
+Table~\ref{tab:commands} lists the main commands. \code{make test} runs the automated tests. The complete demonstration, with expected results, is described in \code{docs/DEMO.md}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{0.98\textwidth}{P{2.4cm}L}
+\toprule
+Role & Example commands\\
+\midrule
+Guest & \code{register buyer_a}, \code{login buyer_a}\\
+Buyer & \code{search "ocean"}, \code{browse location="Hanoi" date=2030-01-15}, \code{seats 2}, \code{book 2 A1 A2}, \code{bookings}, \code{cancel-booking 1}\\
+Sales manager & \code{add-movie "Ocean" "Adventure" 120 "A sea voyage."}, \code{add-showing 1 1 "2030-01-15 18:00"}, \code{update-showing 1 theater_id=2}\\
+Administrator & \code{create-user manager MANAGER}, \code{set-role 2 MANAGER}, \code{add-cinema "Cinema Hanoi" "Hanoi"}, \code{add-theater 1 "Room 1" 6 10}\\
+All & \code{help}, \code{logout}, \code{exit}\\
+\bottomrule
+\end{tabularx}
+\caption{Commands of the terminal client. The password is asked for when it is left out.}
+\label{tab:commands}
+\end{table}
+
+\newpage
+\section{Web Client}
+
+As an addition to the assignment, we wrote a web client that uses the same server and the same protocol. A browser cannot open a raw TCP socket, so a small Python program, \code{web/bridge.py}, accepts a WebSocket connection from the page and opens one TCP connection to the server for it. The bridge forwards frames unchanged; all rules and permissions stay in the C server.
+
+The page has an inspector that shows each request and response with its size and round-trip time. Figure~\ref{fig:web} shows a conflict between the two clients: another buyer took seat C2 with the terminal client while the web user had the seat map open, and the web client displays the \act{SEAT_UNAVAILABLE} response.
+
+\begin{figure}[H]
+\centering
+\fbox{\includegraphics[width=0.68\textwidth]{figures/web_seats.png}}
+\caption{Web client: seat map and network inspector, recorded on 15 December 2026.}
+\label{fig:web}
+\end{figure}

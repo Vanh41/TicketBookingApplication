@@ -1,0 +1,22 @@
+\begin{tikzpicture}[hd/.style={box,minimum width=26mm}]
+\node[hd] (u) at (0,0) {Buyer}; \node[hd] (c) at (3.3,0) {Client}; \node[hd] (s) at (10,0) {Server worker}; \node[hd] (d) at (14.2,0) {JSON files};
+\foreach \n in {u,c,s,d} \draw[life] (\n.south)--(\n |- 0,-9.55);
+\newcommand{\m}[4]{\draw[msg] (#1 |- 0,#3)-- node[mtext]{#4} (#2 |- 0,#3);}
+\m{u}{c}{-1.0}{\texttt{login buyer\_a}}
+\m{c}{s}{-1.5}{\texttt{LOGIN} \{username, password\}}
+\m{s}{d}{-1.9}{find user}
+\m{s}{c}{-2.4}{\texttt{OK} \{user\_id: 4, role: BUYER\}}
+\node[note,fill=white,inner sep=1pt] at (10,-2.85) {session: Guest $\rightarrow$ Buyer};
+\m{u}{c}{-3.4}{\texttt{browse}, \texttt{seats 2}}
+\m{c}{s}{-3.9}{\texttt{GET\_SEATS} \{showing\_id: 2\}}
+\m{s}{d}{-4.3}{read bookings}
+\m{s}{c}{-4.8}{\texttt{OK} \{layout, booked: [\,], showing\}}
+\node[note,fill=white,inner sep=1pt] at (3.3,-5.25) {remembers room and time};
+\m{u}{c}{-5.9}{\texttt{book 2 A1 A2}}
+\m{c}{s}{-6.4}{\texttt{BOOK\_TICKETS} \{seats, expected\_showing\}}
+\draw[fill=lock,draw=boxline] (9.87,-6.55) rectangle (10.13,-8.4);
+\node[note,anchor=east,align=right] at (9.75,-7.35) {store lock held: check role,\\showing, time and all seats};
+\m{s}{d}{-8.1}{save booking 1}
+\m{s}{c}{-8.8}{\texttt{OK} \{booking\_id: 1\}}
+\m{c}{u}{-9.3}{Booking \#1}
+\end{tikzpicture}

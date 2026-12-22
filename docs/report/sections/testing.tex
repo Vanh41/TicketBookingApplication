@@ -1,0 +1,87 @@
+\section{Testing and Evaluation}
+
+\subsection{Environment and Method}
+
+All tests ran on 22 December 2026 on one computer (AMD Ryzen AI 7 H 350, Ubuntu 26.04 on WSL\,2, GCC 15.2) over the loopback interface. We used three methods:
+
+\begin{itemize}
+\item \textbf{Automated integration tests.} A Python program with 69 cases starts the real server, sends messages over TCP or controls the real client, and compares responses, log and data files. Each case has its own directory and port.
+\item \textbf{Sanitizer tests.} The same cases run against a build with AddressSanitizer and UndefinedBehaviorSanitizer, which stop the program on memory errors or undefined behaviour. Both builds use \code{-Wall -Wextra -Werror}.
+\item \textbf{Scripted demonstration.} All commands of our demonstration script were typed automatically into terminal sessions, and 86 expected results were compared with the output.
+\end{itemize}
+
+\subsection{Functional Testing}
+
+Table~\ref{tab:rubric} maps the 11 items of the assignment to test cases. Every item has at least one case for normal use, and most also have cases with invalid input or missing permission.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\renewcommand{\arraystretch}{1.0}
+\begin{tabularx}{\textwidth}{P{4.5cm}cP{3.1cm}Lc}
+\toprule
+Requirement & Points & Test cases & Observed result & Status\\
+\midrule
+Client/server connection with sockets & 2 & 01--05, 38, 40, 43, 47--50, 59, 60, 67, 69 & Several clients are served at once; split and joined frames are read correctly & Pass\\
+Log of received and sent messages & 1 & 01, 06, 58, 68 & Each client \code{SEND} line equals a server \code{RECV} line; file log hides passwords & Pass\\
+Create a buyer account & 1 & 07, 12, 13, 38, 41 & Account is created once; duplicate and invalid names are refused & Pass\\
+Log in & 1 & 08, 37--39, 41, 66 & Session follows login and logout; repeated failures must wait & Pass\\
+Search movies by title & 2 & 17, 20, 37, 38 & Part of a Vietnamese title is found in any letter case & Pass\\
+Browse by genre, location and time & 2 & 18--21, 38, 39 & Filters work alone and combined & Pass\\
+Seat map; book one or more seats & 3 & 29--38, 42, 44, 49--52, 62--65 & Map shows taken seats; bookings are all-or-nothing & Pass\\
+Add a movie & 2 & 15, 16, 38, 48 & Title, description and duration are saved within limits & Pass\\
+Announce showings by room and time & 2 & 21--25, 28, 38 & Up to ten showings are added together; overlaps are refused & Pass\\
+Modify a showing & 2 & 26, 27, 34, 35, 38, 42 & Room and time change; showings with bookings are protected & Pass\\
+Administrator accounts, roles & 2 & 09--14, 38, 45, 46, 61 & New roles apply at once; the last administrator remains & Pass\\
+\midrule
+\textbf{Total} & \textbf{20} & & & \\
+\bottomrule
+\end{tabularx}
+\caption{Requirements traceability matrix. Numbers refer to the automated test cases.}
+\label{tab:rubric}
+\end{table}
+
+\subsection{Network and Protocol Testing}
+
+\begin{itemize}
+\item \textbf{Fragmentation and joined messages.} Case 02 sends one request in two parts and two further requests in one \code{send()}. The server answers all three in order, and it serves another client while the first request is incomplete. Case 48 even splits a frame between the two bytes of the letter \emph{Đ}.
+\item \textbf{Size limit.} A frame of exactly 4096 bytes is accepted. One of 4097 bytes returns \act{MESSAGE_TOO_LARGE}, and the next request on that connection succeeds (case 05).
+\item \textbf{Invalid messages.} Empty lines, broken JSON, wrong types, invalid UTF-8 and null bytes each return \act{INVALID_REQUEST} without closing the connection (cases 03 and 04).
+\item \textbf{Timeouts.} With shorter limits set for the test, an idle client and an unfinished frame are closed, while a client that sends requests regularly stays connected (case 60). A client that never reads its responses is also disconnected (case 69).
+\end{itemize}
+
+During the demonstration, an unfinished frame was sent with the limit set to 10 seconds. The connection closed after 10.0 seconds, and the server wrote \code{TIMEOUT fd=8 incomplete request}.
+
+\subsection{Concurrency and Data Consistency Testing}
+\label{sec:evidence}
+
+\textbf{Overlapping seats.} Listing~\ref{lst:race} is part of the server trace of the demonstration. Two clients started together. Both bookings arrived in the same millisecond, on different connections. The server confirmed one and refused the other, and the seat map requested afterwards contained B2 and B3 but not B1.
+
+\Needspace{16\baselineskip}
+\begin{lstlisting}[caption={Server trace of two overlapping bookings (login lines omitted).},label=lst:race,basicstyle=\ttfamily\scriptsize]
+[02:23:00.605] RECV fd=7 | {"id":2,"action":"BOOK_TICKETS","data":{"showing_id":1,"seats":["B3","B2"]}}
+[02:23:00.605] RECV fd=8 | {"id":2,"action":"BOOK_TICKETS","data":{"showing_id":1,"seats":["B1","B2"]}}
+[02:23:00.605] SEND fd=7 | {"id":2,"status":"OK","data":{"booking_id":3}}
+[02:23:00.605] SEND fd=8 | {"id":2,"status":"ERROR","error":{"code":"SEAT_UNAVAILABLE","message":"Seat B2 is already booked."}}
+[02:23:00.607] RECV fd=5 | {"id":21,"action":"GET_SEATS","data":{"showing_id":1}}
+[02:23:00.608] SEND fd=5 | {"id":21,"status":"OK","data":{"layout":"6x10","booked":["B2","B3"],"showing":{"theater_id":1,"starts_at":"2030-01-15 18:00"}}}
+\end{lstlisting}
+
+\textbf{Repeated contention.} One successful run could be luck, so we also measured the case many times. Eight clients asked for the same free seat at the same moment, in 200 rounds with a new seat each time. Every round had exactly one winner, and the other seven clients received \act{SEAT_UNAVAILABLE}. The data file contained 200 seats and no duplicate.
+
+\textbf{Other combinations.} The test suite also covers the remaining conflicts:
+
+\begin{itemize}
+\item two managers create overlapping showings in one room: one succeeds and the other receives \act{SHOWING_CONFLICT} (case 28);
+\item a buyer books while a manager moves the showing: either the booking or the change succeeds, never both (case 35);
+\item one buyer cancels while another books the same seats: the result matches the order in which the server handled the requests (case 64);
+\item two administrators remove each other's role at the same time: one administrator remains (case 14).
+\end{itemize}
+
+\subsection{Reliability and Recovery Testing}
+
+\begin{itemize}
+\item \textbf{Restart.} After the server is stopped and started again, accounts, movies, showings and bookings are unchanged, and users only have to log in again (case 37). The same was shown in the demonstration.
+\item \textbf{Storage failure.} When the data directory is made read-only, a booking returns \act{INTERNAL_ERROR} and the file does not change. After the permission is restored, the same booking succeeds (case 36).
+\item \textbf{Disconnection.} A booking request without its line feed is never executed (case 49). A complete request is executed even if the client leaves before reading the answer (case 50).
+\item \textbf{Connection limit.} With 100 clients connected, client 101 receives \act{SERVER_BUSY}, the other clients continue to work, and a new client is accepted as soon as one leaves (case 67). When the server runs out of file descriptors, it also recovers (case 59).
+\end{itemize}

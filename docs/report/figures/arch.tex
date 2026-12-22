@@ -1,0 +1,26 @@
+\begin{tikzpicture}
+\node[box,minimum width=25mm] (c1) at (0,3.1) {Buyer client};
+\node[box,minimum width=25mm] (c2) at (0,1.6) {Manager client};
+\node[box,minimum width=25mm] (c3) at (0,0.1) {Admin client};
+\node[box,minimum width=27mm] (acc) at (5.1,4.5) {Main thread\\\footnotesize\texttt{accept()} loop};
+\node[box,minimum width=27mm] (w1) at (5.1,3.1) {Worker thread 1\\\footnotesize own session};
+\node[box,minimum width=27mm] (w2) at (5.1,1.6) {Worker thread 2\\\footnotesize own session};
+\node[box,minimum width=27mm] (w3) at (5.1,0.1) {Worker thread 3\\\footnotesize own session};
+\node[box,minimum width=29mm,minimum height=39mm,fill=lock] (h) at (9.35,1.6) {\textbf{Store lock}\\[3pt]\footnotesize load JSON files\\\footnotesize check role\\\footnotesize run handler\\\footnotesize save one file};
+\node[box,minimum width=29mm] (log) at (9.35,4.5) {Log mutex\\\footnotesize\texttt{server.log}};
+\node[file,minimum width=25mm] (f1) at (13.6,3.55) {users.json};
+\node[file,minimum width=25mm] (f2) at (13.6,2.77) {movies.json};
+\node[file,minimum width=25mm] (f3) at (13.6,1.99) {cinemas.json};
+\node[file,minimum width=25mm] (f4) at (13.6,1.21) {theaters.json};
+\node[file,minimum width=25mm] (f5) at (13.6,0.43) {showings.json};
+\node[file,minimum width=25mm] (f6) at (13.6,-0.35) {bookings.json};
+\foreach \i in {1,2,3} {\draw[dbl] (c\i)--(w\i); \draw[dbl] (w\i.east)--(w\i.east -| h.west);}
+\node[note] at (2.55,3.38) {TCP}; \node[note] at (2.55,1.88) {TCP}; \node[note] at (2.55,0.38) {TCP};
+\draw[arr,dashed] (acc) -- node[right,font=\footnotesize]{creates} (w1);
+\draw[arr,dashed] (acc) -- (log);
+\draw[dbl] (h.east)--(12.13,0 |- h.east);
+\begin{scope}[on background layer]
+\node[draw=black!50,inner sep=7pt,fit=(acc)(w3)(h)(log),label={[font=\small\bfseries]above:Server process}] {};
+\node[draw=black!40,dashed,inner sep=6pt,fit=(f1)(f6),label={[font=\small\bfseries]above:Data directory}] {};
+\end{scope}
+\end{tikzpicture}
