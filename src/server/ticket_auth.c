@@ -1,6 +1,8 @@
 #include "ticket_server.h"
 
+#include <stdio.h>
 #include <string.h>
+#include <time.h>
 #include <wchar.h>
 #include <wctype.h>
 
@@ -104,6 +106,69 @@ TicketResult ticket_create_user(TicketSession *session, struct json_object *data
                        ticket_text(ticket_field(data, "role")));
 }
 
+#define LOGIN_MAX_FAILURES 5
+#define LOGIN_LOCK_SECONDS 30
+#define LOGIN_TRACKED 256
+
+/* Recent failed logins, one entry per client address and username, so one client cannot lock
+   the owner out from another address. Handlers run under the store mutex, which also guards
+   this table. It is kept in memory only; when it is full, the oldest entry is reused. */
+static struct {
+    uint32_t peer;
+    char username[21];
+    int failures;
+    int64_t last_failure;
+} login_failures[LOGIN_TRACKED];
+
+static int64_t monotonic_seconds(void)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return now.tv_sec;
+}
+
+static int find_login_failures(uint32_t peer, const char *username)
+{
+    for (int i = 0; i < LOGIN_TRACKED; i++) {
+        if (login_failures[i].failures && login_failures[i].peer == peer &&
+            !strcmp(login_failures[i].username, username))
+            return i;
+    }
+    return -1;
+}
+
+/* Returns how many seconds this client still has to wait, or 0 when it may try again. */
+static int login_wait(uint32_t peer, const char *username)
+{
+    int i = find_login_failures(peer, username);
+    if (i < 0)
+        return 0;
+    int64_t left = login_failures[i].last_failure + LOGIN_LOCK_SECONDS - monotonic_seconds();
+    if (left <= 0) {
+        login_failures[i].failures = 0;
+        return 0;
+    }
+    return login_failures[i].failures >= LOGIN_MAX_FAILURES ? (int)left : 0;
+}
+
+static TicketResult login_failed(uint32_t peer, const char *username)
+{
+    int i = find_login_failures(peer, username);
+    if (i < 0) {
+        i = 0;
+        for (int j = 0; j < LOGIN_TRACKED && login_failures[i].failures; j++) {
+            if (!login_failures[j].failures || login_failures[j].last_failure < login_failures[i].last_failure)
+                i = j;
+        }
+        login_failures[i].failures = 0;
+        login_failures[i].peer = peer;
+        snprintf(login_failures[i].username, sizeof(login_failures[i].username), "%s", username);
+    }
+    login_failures[i].failures++;
+    login_failures[i].last_failure = monotonic_seconds();
+    return ticket_error("INVALID_CREDENTIALS", "Invalid username or password.");
+}
+
 TicketResult ticket_login(TicketSession *session, struct json_object *data)
 {
     const char *username = ticket_text(ticket_field(data, "username"));
@@ -111,14 +176,26 @@ TicketResult ticket_login(TicketSession *session, struct json_object *data)
     if (!valid_username(username) || !valid_password(password))
         return ticket_invalid("Expected a valid username and password.");
 
+    /* While locked, even the right password is refused; otherwise guessing could go on. */
+    int wait = login_wait(session->peer, username);
+    if (wait) {
+        char message[80];
+        snprintf(message, sizeof(message), "Too many failed logins. Try again in %d seconds.", wait);
+        return ticket_error("TOO_MANY_ATTEMPTS", message);
+    }
+
     struct json_object *user = find_username(session->store, username);
     if (!user)
-        return ticket_error("INVALID_CREDENTIALS", "Invalid username or password.");
+        return login_failed(session->peer, username);
     const char *stored_password = ticket_text(ticket_field(user, "password"));
     if (!stored_password || !valid_role(ticket_string(user, "role")))
         return ticket_store_error();
     if (strcmp(password, stored_password))
-        return ticket_error("INVALID_CREDENTIALS", "Invalid username or password.");
+        return login_failed(session->peer, username);
+
+    int tracked = find_login_failures(session->peer, username);
+    if (tracked >= 0)
+        login_failures[tracked].failures = 0;
 
     session->user_id = ticket_number(user, "id");
     return user_with_role(session->user_id, ticket_string(user, "role"));

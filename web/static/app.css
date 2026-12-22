@@ -375,3 +375,23 @@ select.input { background: var(--paper) url("data:image/svg+xml;utf8,<svg xmlns=
 .blk.lock.on { background: var(--paper-3); color: var(--ink); border: 1.5px solid var(--blue); }
 .blk.lock.on span { color: var(--ink-soft); }
 .poster .l { top: auto; bottom: 178px; }
+
+/* my tickets */
+.tickets { margin-top: 22px; }
+.tickets .hd, .trow { display: grid; grid-template-columns: 64px minmax(0, 1.3fr) minmax(0, 1fr) 84px minmax(70px, .7fr) 88px 172px; gap: 10px; align-items: center; }
+.tickets .hd { padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.trow { min-height: 64px; padding: 8px 0; border-bottom: 1px solid var(--hair); font-size: 13.5px; }
+.trow .id { font: 700 20px var(--display); }
+.trow b { font-size: 16px; font-weight: 600; }
+.trow span { display: block; font: 11px var(--mono); color: var(--ink-soft); margin-top: 2px; }
+.trow .when { font: 700 20px var(--display); }
+.trow .sts { display: flex; flex-wrap: wrap; gap: 4px; }
+.trow .sts i { font: 700 11px var(--mono); border: 1px solid var(--rule); padding: 2px 5px; }
+.trow .st { font: 700 11px var(--mono); }
+.trow .do { display: flex; justify-content: flex-end; gap: 6px; }
+.trow .do .btn { height: 34px; padding: 0 10px; font-size: 11px; letter-spacing: .04em; white-space: nowrap; }
+.trow.asking { background: var(--paper-2); }
+.trow.off, .trow.off span { color: var(--ink-soft); }
+.trow.off .sts i { border-color: transparent; background: var(--paper-3); text-decoration: line-through; }
+.btn.danger { border-color: var(--red); color: var(--red); }
+.btn.danger:hover:not(:disabled) { background: var(--red); color: #fff; }

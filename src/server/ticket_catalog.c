@@ -381,6 +381,8 @@ TicketResult ticket_add_showing(TicketSession *session, struct json_object *data
         const char *start = ticket_text(ticket_field(slot, "starts_at"));
         if (!theater_id || !ticket_valid_start(start))
             return ticket_invalid("Each slot needs theater_id and starts_at (YYYY-MM-DD HH:MM).");
+        if (ticket_start_passed(start))
+            return ticket_invalid("A showing must start in the future.");
         requests[i] = (ShowingSlot){theater_id, start};
     }
 
@@ -444,6 +446,8 @@ TicketResult ticket_update_showing(TicketSession *session, struct json_object *d
         theater_id = ticket_number(showing, "theater_id");
     if (!has_start)
         start = ticket_string(showing, "starts_at");
+    if (ticket_start_passed(start))
+        return ticket_invalid("A showing must start in the future.");
     struct json_object *movie = ticket_find(store, "movies", ticket_number(showing, "movie_id"));
     TicketResult conflict = check_slot(store, id, theater_id, start, ticket_number(movie, "duration"));
     if (conflict.code)

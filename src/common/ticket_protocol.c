@@ -13,7 +13,9 @@
 
 /* Prints one frame on stdout exactly as it travels on the socket. Only the prefix
    "[time] SEND|RECV fd=N | " is added; the bytes after it are the frame itself and the
-   line ends with the frame's LF. Set TICKET_TRACE=0 to turn the trace off. */
+   line ends with the frame's LF. Control characters are shown as \xNN, so a frame cannot
+   move the cursor or fake a line. Our own frames never contain them.
+   Set TICKET_TRACE=0 to turn the trace off. */
 static void trace_frame(const char *direction, int fd, const char *bytes, size_t length)
 {
     const char *setting = getenv("TICKET_TRACE");
@@ -29,7 +31,20 @@ static void trace_frame(const char *direction, int fd, const char *bytes, size_t
 
     flockfile(stdout);
     printf("[%s.%03ld] %s fd=%d | ", stamp, now.tv_nsec / 1000000, direction, fd);
-    fwrite(bytes, 1, length, stdout);
+    size_t shown = 0;
+    for (size_t i = 0; i < length; i++) {
+        unsigned char byte = (unsigned char)bytes[i];
+        unsigned char next = i + 1 < length ? (unsigned char)bytes[i + 1] : 0;
+        int c1 = byte == 0xc2 && next >= 0x80 && next <= 0x9f;
+        if (byte >= 32 && byte != 127 && !c1)
+            continue;
+        fwrite(bytes + shown, 1, i - shown, stdout);
+        printf("\\x%02X", byte);
+        if (c1)
+            printf("\\x%02X", (unsigned char)bytes[++i]);
+        shown = i + 1;
+    }
+    fwrite(bytes + shown, 1, length - shown, stdout);
     putchar('\n');
     fflush(stdout);
     funlockfile(stdout);

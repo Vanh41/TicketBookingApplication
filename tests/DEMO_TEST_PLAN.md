@@ -20,8 +20,8 @@ Chạy trước khi kiểm thử thủ công. Nếu ca tự động hỏng thì 
 
 | Mã | Thao tác | Kết quả mong đợi | Kết quả |
 | --- | --- | --- | --- |
-| AT-01 | `make test` | `Ran 64 tests`, `OK`, khoảng 30 giây. | |
-| AT-02 | Lệnh sanitizer bên dưới (tùy chọn). Binary build vào `/tmp/ticket-asan`, không ghi đè `bin/` dùng cho demo. | `Ran 64 tests`, `OK`, không có báo cáo của AddressSanitizer hay UndefinedBehaviorSanitizer. | |
+| AT-01 | `make test` | `Ran 69 tests`, `OK`, khoảng 10 giây. | |
+| AT-02 | Lệnh sanitizer bên dưới (tùy chọn). Binary build vào `/tmp/ticket-asan`, không ghi đè `bin/` dùng cho demo. | `Ran 69 tests`, `OK`, không có báo cáo của AddressSanitizer hay UndefinedBehaviorSanitizer. | |
 
 ```bash
 ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp/ticket-asan \
@@ -37,7 +37,7 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp
 | MT-03 | 7 | Gửi một frame thành hai mảnh cách nhau 2 giây. | Phản hồi `id` 7 chỉ đến sau mảnh thứ hai. Server in một dòng `RECV` duy nhất chứa frame đầy đủ. | 02 | |
 | MT-04 | 7 | Gửi frame dở không có LF. | `cat` kết thúc sau khoảng 10 giây và không nhận được byte nào. Server in `TIMEOUT fd=N incomplete request` rồi `DISCONNECT fd=N`. | 60 | |
 | MT-05 | 5 | Hai client đặt ghế cùng lúc. | Server in hai dòng `RECV` chứa `BOOK_TICKETS` từ hai `fd` khác nhau, cách nhau vài mili giây. Mỗi client nhận đúng phản hồi của mình. | 33, 51 | |
-| MT-06 | 9 (tùy chọn) | Chạy ca 59 và 60. | `OK`. Server tiếp tục nhận kết nối sau khi `accept()` lỗi vì hết file descriptor. | 59, 60 | |
+| MT-06 | 11 (tùy chọn) | Chạy ca 59 và 60. | `OK`. Server tiếp tục nhận kết nối sau khi `accept()` lỗi vì hết file descriptor. | 59, 60 | |
 
 ## Log tin nhận và tin gửi (1 điểm)
 
@@ -61,6 +61,7 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp
 | MT-12 | 3 | `login buyer_a` trước khi đăng ký, và sau khi đăng ký nhưng sai mật khẩu. | Cả hai lần đều `INVALID_CREDENTIALS: Invalid username or password.`, cùng một thông báo. | 08 | |
 | MT-13 | 1, 2, 3 | Đăng nhập Admin, Manager, Buyer bằng mật khẩu đúng. | `Logged in as ADMIN (user #1).`, `Logged in as MANAGER (user #2).`, `Logged in as BUYER (user #4).` | 08, 39 | |
 | MT-14 | 8 | Khởi động lại server, chạy client mới và đăng nhập lại. | Client cũ báo mất kết nối ở lệnh tiếp theo. Client mới đăng nhập được với tài khoản đã tạo trước đó. | 37 | |
+| MT-45 | 10 (tùy chọn) | Đăng nhập sai sáu lần liên tiếp với một username không có thật. | Năm lần `INVALID_CREDENTIALS`, lần thứ sáu `TOO_MANY_ATTEMPTS`. | 66 | |
 
 ## Tìm phim theo tên (2 điểm)
 
@@ -87,6 +88,7 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp
 | MT-23 | 5 | Hai client đặt B1 B2 và B3 B2 của suất #1 cùng lúc, rồi `seats 1`. | Một dòng `Booking #3 confirmed.` và một dòng `SEAT_UNAVAILABLE: Seat ... is already booked.` Hàng B có đúng hai ghế `XX` của bên thắng. Bên thắng có thể khác nhau giữa các lần chạy. | 33, 51 | |
 | MT-24 | 6 | `seats 3`, Manager dời suất #3 sang 20:30, `book 3 C1`, `seats 3`, `book 3 C1` | `SHOWING_CHANGED: The showing changed. Open the seat map again before booking.` Sau khi xem lại thấy 20:30, đặt lại được `Booking #4 confirmed.` | 34, 35, 42 | |
 | MT-25 | 8 | Xem `data/bookings.json` và sơ đồ suất #2 sau khi khởi động lại server. | Suất #1 có hai ghế của booking #3, suất #2 có A1, A2 của booking #1 và B1 của booking #2, suất #3 có C1 của booking #4. Sau khi khởi động lại, `seats 2` vẫn hiện A1, A2, B1 là `XX`. | 37, 50 | |
+| MT-42 | 9 | Buyer A chạy `bookings`, `cancel-booking 2`, `cancel-booking 4`, `bookings`, `seats 3`. | Chỉ thấy vé của mình. Hủy vé của Buyer B trả `NOT_FOUND`. `Booking #4 cancelled.`, lịch sử hiện `CANCELLED`, ghế C1 trống trở lại. | 63, 64 | |
 
 ## Thêm phim với tên, mô tả, thời lượng (2 điểm)
 
@@ -104,6 +106,7 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp
 | MT-30 | 2 | Công bố ba suất trong một lệnh, rồi thêm suất phim #2. | `Created showings #1 #2 #3.` và `Created showings #4.` Suất 18:00 và 20:00 cùng phòng #1 nối đúng biên 120 phút. | 22, 24 | |
 | MT-31 | 2 | Thêm suất 19:59 ở phòng #1. | `SHOWING_CONFLICT: The theater already has an overlapping showing.` | 23, 24 | |
 | MT-32 | 2 | Lô có một phòng không tồn tại, rồi `showings 1`. | `NOT_FOUND: Theater not found.` `showings 1` vẫn chỉ có ba suất, suất hợp lệ trong lô cũng không được tạo. | 25 | |
+| MT-43 | 9 | Thêm suất năm 1999. | `INVALID_REQUEST: A showing must start in the future.` | 65 | |
 
 ## Sửa suất chiếu (2 điểm)
 
@@ -113,6 +116,7 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp
 | MT-34 | 2 | Dời suất #3 về 19:30, trùng suất 18:00 cùng phòng. | `SHOWING_CONFLICT: The theater already has an overlapping showing.` | 26 | |
 | MT-35 | 4 | Dời suất #2 khi đã có vé. | `SHOWING_HAS_BOOKINGS: A showing with bookings cannot be changed.` | 27 | |
 | MT-36 | 6 | Dời suất #3 chưa có vé sang 20:30. | `Showing #3 updated to theater #1 at 2030-01-15 20:30.` | 26, 34 | |
+| MT-44 | 9 | Dời suất #3 sau khi Buyer A đã hủy vé duy nhất. | `Showing #3 updated to theater #1 at 2030-01-15 20:00.` | 63 | |
 
 ## Admin tạo tài khoản và quản lý quyền (2 điểm)
 
@@ -131,15 +135,15 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 make test BIN_DIR=/tmp
 | Kết nối socket client/server | 2 | MT-01 – MT-06 | /6 |
 | Log tin nhận và tin gửi | 1 | MT-07, MT-08 | /2 |
 | Tạo tài khoản Buyer | 1 | MT-09 – MT-11 | /3 |
-| Đăng nhập | 1 | MT-12 – MT-14 | /3 |
+| Đăng nhập | 1 | MT-12 – MT-14, MT-45 | /4 |
 | Tìm phim theo tên | 2 | MT-15, MT-16 | /2 |
 | Lọc phim | 2 | MT-17 – MT-19 | /3 |
-| Sơ đồ và đặt ghế | 3 | MT-20 – MT-25 | /6 |
+| Sơ đồ và đặt ghế | 3 | MT-20 – MT-25, MT-42 | /7 |
 | Thêm phim | 2 | MT-26 – MT-28 | /3 |
-| Công bố suất | 2 | MT-29 – MT-32 | /4 |
-| Sửa suất | 2 | MT-33 – MT-36 | /4 |
+| Công bố suất | 2 | MT-29 – MT-32, MT-43 | /5 |
+| Sửa suất | 2 | MT-33 – MT-36, MT-44 | /5 |
 | Admin và quyền | 2 | MT-37 – MT-41 | /5 |
 
 ## Lần chạy tham chiếu
 
-Ngày 2026-12-20 (lần ghi cuối cùng, theo `docs/demo-report/logs/cli/server.txt`), trên nhánh `trace-and-docs-sync` sau khi merge `origin/main` (`bde0a53`, thêm quản lý rạp và phòng), WSL Ubuntu. Toàn bộ kịch bản demo được chạy lại tự động bằng đúng các lệnh trong tài liệu. Mỗi client chạy trong một terminal giả (pty) cho cả đầu vào lẫn đầu ra, nên menu, việc xóa màn hình và tự đăng nhập sau khi đăng ký giống hệt lúc trình chiếu. Cả 41 ca thủ công cho kết quả như mong đợi, và 4 ca tự động ở cảnh 9 đạt. Bên thắng ở cảnh 5 có thể khác nhau giữa các lần chạy. Phần demo trên hai máy chưa được kiểm tra.
+Ngày 2026-12-22 (lần ghi cuối cùng, theo `docs/demo-report/logs/cli/server.txt`), trên nhánh `trace-and-docs-sync` sau khi merge `origin/main` (`7c7bde0`, thêm lịch sử và hủy vé) và thêm các kiểm tra chống lạm dụng, WSL Ubuntu. Toàn bộ kịch bản demo được chạy lại tự động bằng đúng các lệnh trong tài liệu. Mỗi client chạy trong một terminal giả (pty) cho cả đầu vào lẫn đầu ra, nên menu, việc xóa màn hình và tự đăng nhập sau khi đăng ký giống hệt lúc trình chiếu. Cả 45 ca thủ công cho kết quả như mong đợi, và 4 ca tự động ở cảnh 11 đạt. Bên thắng ở cảnh 5 có thể khác nhau giữa các lần chạy. Phần demo trên hai máy chưa được kiểm tra.

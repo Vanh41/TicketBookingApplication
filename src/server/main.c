@@ -13,6 +13,7 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -31,6 +32,17 @@ static void *client_worker(void *argument)
 
     TicketSession session = {0};
     int fd = stream.fd;
+    struct sockaddr_in peer = {0};
+    socklen_t peer_length = sizeof(peer);
+    if (getpeername(fd, (struct sockaddr *)&peer, &peer_length) == 0)
+        session.peer = peer.sin_addr.s_addr;
+
+    /* A client that stops reading fills the socket buffer; give up on it instead of
+       blocking this worker in send() forever. */
+    struct timeval send_timeout = {.tv_sec = frame_timeout_ms / 1000};
+    if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &send_timeout, sizeof(send_timeout)) != 0)
+        perror("setsockopt SO_SNDTIMEO");
+
     char line[TICKET_MESSAGE_MAX];
     size_t length;
     for (;;) {
@@ -144,7 +156,14 @@ static int serve(int port)
             continue;
         }
 
+        char ip[INET_ADDRSTRLEN] = "?";
+        inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip));
         if (atomic_load(&active_clients) >= MAX_CLIENTS) {
+            snprintf(message, sizeof(message), "REFUSED fd=%d peer=%s limit=%d", fd, ip, MAX_CLIENTS);
+            log_activity(message);
+            /* The send buffer of a new socket is empty, so this short frame cannot block accept(). */
+            ticket_reject_busy(fd);
+            shutdown(fd, SHUT_WR);
             close(fd);
             continue;
         }
@@ -155,8 +174,6 @@ static int serve(int port)
             continue;
         }
         *argument = fd;
-        char ip[INET_ADDRSTRLEN] = "?";
-        inet_ntop(AF_INET, &peer.sin_addr, ip, sizeof(ip));
         snprintf(message, sizeof(message), "CONNECT fd=%d peer=%s", fd, ip);
         log_activity(message);
 

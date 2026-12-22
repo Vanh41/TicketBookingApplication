@@ -471,8 +471,92 @@ class NetworkTests(TicketTest):
         self.assertEqual(result.returncode, 1)
         self.assertIn("TICKET_FRAME_TIMEOUT must be a number of seconds", result.stderr)
 
+    def test_67_full_server_answers_busy_and_recovers(self):
+        held = [self.connect() for _ in range(100)]
+        for conn in (held[0], held[-1]):  # Every one of the 100 has a worker.
+            self.error(conn.call("LOGOUT"), "NOT_LOGGED_IN")
+        refused = self.connect()
+        response = refused.receive()
+        self.assertIsNone(response["id"])
+        self.error(response, "SERVER_BUSY")
+        self.assertEqual(refused.reader.readline(), b"")
+        result = self.cli("search x", "exit")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SERVER_BUSY: ", result.stderr)
+        self.error(held[0].call("LOGOUT"), "NOT_LOGGED_IN")
+        self.assertIn("REFUSED fd=", (self.cwd / "data/server.log").read_text())
+
+        held[1].close()
+        self.connections.remove(held[1])
+        deadline = time.monotonic() + 5
+        while True:
+            conn = self.connect()
+            conn.socket.sendall(line(1, "LOGOUT", {}))
+            response = conn.receive()
+            if response["error"]["code"] != "SERVER_BUSY" or time.monotonic() > deadline:
+                break
+            time.sleep(0.05)
+        self.error(response, "NOT_LOGGED_IN")
+
+    def test_68_control_characters_cannot_reach_the_terminal(self):
+        self.stop_server()
+        self.start_server(env={"TICKET_TRACE": "1"})
+        conn = self.connect()
+        conn.socket.sendall(b"\x1b[2J\rFAKE \xc2\x9b2J \x7f\n")
+        self.error(conn.receive(), "INVALID_REQUEST")
+        manager = self.manager()
+        for hidden in ("\u0080", "\u009b", "\u009f", "\u202a", "\u202e", "\u2066", "\u2069"):
+            with self.subTest(hidden=hidden):
+                self.error(manager.call("ADD_MOVIE", title=f"A{hidden}B", genre="Drama", duration=90,
+                                        description=""), "INVALID_REQUEST")
+        self.movie(manager, title="Phim \u00a0 “Đêm” \u200d 🎬")
+        output = (self.cwd / "stdout.log").read_bytes()
+        self.assertIn(rb"\x1B[2J\x0DFAKE \xC2\x9B2J \x7F", output)
+        for raw in (b"\x1b", b"\r", b"\x7f", b"\xc2\x9b"):
+            self.assertNotIn(raw, output)
+        self.assertIn("“Đêm” \u200d 🎬".encode(), output)
+
+    def test_69_client_that_never_reads_is_disconnected(self):
+        self.stop_server()
+        self.start_server(env={"TICKET_FRAME_TIMEOUT": "1"})
+        conn = self.connect()
+        conn.socket.setblocking(False)
+        frames = line(1, "LOGOUT", {}) * 2000
+        offset, closed, deadline = 0, False, time.monotonic() + 30
+        while not closed and time.monotonic() < deadline:
+            try:
+                offset = (offset + conn.socket.send(frames[offset:])) % len(frames)
+            except BlockingIOError:
+                time.sleep(0.05)
+            except OSError:
+                closed = True
+        self.assertTrue(closed, "The server kept waiting for a client that never reads")
+        self.assertIn("SEND_FAILED", (self.cwd / "data/server.log").read_text(errors="replace"))
+        self.error(self.connect().call("LOGOUT"), "NOT_LOGGED_IN")
+
 
 class AuthTests(TicketTest):
+    def test_66_repeated_wrong_passwords_are_slowed_down(self):
+        _, _, name = self.user()
+        _, _, other = self.user()
+        guesser = self.connect()
+        for _ in range(4):
+            self.error(guesser.call("LOGIN", username=name, password="wrong_pass"), "INVALID_CREDENTIALS")
+        # A correct login clears the count.
+        owner = self.connect()
+        self.ok(owner.call("LOGIN", username=name, password=SECRET))
+        for _ in range(5):
+            self.error(guesser.call("LOGIN", username=name, password="wrong_pass"), "INVALID_CREDENTIALS")
+        # Neither the right password nor a new connection gets around the wait.
+        for conn in (guesser, self.connect()):
+            message = self.error(conn.call("LOGIN", username=name, password=SECRET), "TOO_MANY_ATTEMPTS")
+            self.assertRegex(message, r"in (30|2\d) seconds")
+        # The open session and other accounts are not affected, and unknown names behave the same.
+        self.ok(owner.call("LIST_BOOKINGS"))
+        self.ok(self.connect().call("LOGIN", username=other, password=SECRET))
+        for code in ["INVALID_CREDENTIALS"] * 5 + ["TOO_MANY_ATTEMPTS"]:
+            self.error(guesser.call("LOGIN", username="nobody", password="wrong_pass"), code)
+
     def test_07_registration_boundaries_and_duplicate(self):
         conn = self.connect()
         for username, password in (
@@ -883,6 +967,31 @@ class ScheduleTests(TicketTest):
 
 
 class BookingTests(TicketTest):
+    def test_65_past_showings_cannot_be_scheduled_booked_or_cancelled(self):
+        manager = self.manager()
+        movie = self.movie(manager)
+        now = time.localtime()
+        past = ("1999-12-29 20:30", time.strftime("%Y-%m-%d %H:%M", now))
+        for start in past:
+            with self.subTest(start=start):
+                self.error(manager.call("ADD_SHOWING", movie_id=movie, slots=[self.slot(), self.slot(2, start)]),
+                           "INVALID_REQUEST")
+        self.assertEqual(self.stored("showings"), [])
+        soon = time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + 180))
+        showing, later = self.showings(manager, movie, self.slot(1, soon), self.slot())
+        self.error(manager.call("UPDATE_SHOWING", showing_id=later, starts_at=past[0]), "INVALID_REQUEST")
+
+        buyer, _, _ = self.user()
+        booking = self.ok(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A1"]))["booking_id"]
+        self.edit_store("showings", lambda rows: rows[0].update(starts_at=past[0]))
+        self.error(buyer.call("BOOK_TICKETS", showing_id=showing, seats=["A2"]), "SHOWING_STARTED")
+        self.error(buyer.call("CANCEL_BOOKING", booking_id=booking), "SHOWING_STARTED")
+        self.assertEqual(self.stored_seats(), [(booking, "A1")])
+        self.assertEqual(self.stored("bookings")[0]["status"], "CONFIRMED")
+        # History and the seat map stay readable.
+        self.assertEqual(len(self.ok(buyer.call("LIST_BOOKINGS"))["bookings"]), 1)
+        self.assertEqual(self.ok(buyer.call("GET_SEATS", showing_id=showing))["booked"], ["A1"])
+
     def test_63_booking_history_and_cancellation(self):
         manager = self.manager()
         showing = self.showing(manager, theater=1)

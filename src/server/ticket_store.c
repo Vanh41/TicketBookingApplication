@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
+#include <time.h>
 #include <unistd.h>
 #include <wchar.h>
 #include <wctype.h>
@@ -37,13 +38,25 @@ TicketResult ticket_created(const char *key, int id)
     return ticket_ok(data);
 }
 
+/* C1 controls (U+0080–U+009F) and the bidirectional overrides can change how a terminal
+   shows the rest of a line, so stored text must not contain them. */
+static bool hidden_control(const unsigned char *p)
+{
+    if (p[0] == 0xc2)
+        return p[1] >= 0x80 && p[1] <= 0x9f;
+    if (p[0] != 0xe2)
+        return false;
+    return (p[1] == 0x80 && p[2] >= 0xaa && p[2] <= 0xae) ||  /* U+202A–U+202E */
+           (p[1] == 0x81 && p[2] >= 0xa6 && p[2] <= 0xa9);    /* U+2066–U+2069 */
+}
+
 int ticket_valid_text(const char *text, size_t min, size_t max)
 {
     if (!text)
         return 0;
     size_t count = 0;
     for (const unsigned char *p = (const unsigned char *)text; *p; p++) {
-        if (*p < 32 || *p == 127)
+        if (*p < 32 || *p == 127 || hidden_control(p))
             return 0;
         if ((*p & 0xc0) != 0x80)
             count++;
@@ -127,6 +140,18 @@ int64_t ticket_start_minutes(const char *start)
     int days = completed_years * 365 + completed_years / 4 - completed_years / 100 + completed_years / 400
         + days_before_month[month - 1] + (leap && month > 2) + digits(start + 8, 2) - 1;
     return (int64_t)days * 1440 + digits(start + 11, 2) * 60 + digits(start + 14, 2);
+}
+
+/* Showtimes are written in the local time of the server. */
+bool ticket_start_passed(const char *start)
+{
+    time_t now = time(NULL);
+    struct tm local;
+    char text[32];
+    if (now == (time_t)-1 || !localtime_r(&now, &local) ||
+        !strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local))
+        return true;
+    return ticket_start_minutes(start) <= ticket_start_minutes(text);
 }
 
 #define TICKET_LOCK_FILE DATA_DIR "/.tickets.lock"

@@ -25,6 +25,7 @@ const S = {
   browse: { query: "", movies: null, showings: [], next: null, title: "All showings", mode: "browse", movieId: 0,
             filters: { genre: "", location: "", date: "", time: "" } },
   seats: { showing: null, rows: 0, cols: 0, booked: [], snapshot: null, sel: [], lost: "", booking: 0 },
+  tickets: { items: [], loaded: false, confirm: 0, busy: false },
   sched: { theaters: [], showings: [], date: "", locked: new Set(), ghosts: [], edit: null, movieId: 0, find: "",
            slots: [], form: { title: "", genre: "", duration: "", description: "" }, loaded: false },
   admin: { ledger: new Map(), username: "", password: "", role: "BUYER", userId: "", newRole: "BUYER",
@@ -65,7 +66,9 @@ function onClosed(ev) {
   for (const f of S.frames) if (!f.res && f.resolve) f.resolve({ status: "ERROR", error: { code: "CONNECTION_CLOSED", message: ev.reason } });
   resetUser();
   S.view = "connect";
-  S.notice = { kind: "err", code: "CONNECTION CLOSED", text: ev.reason + (wasIn ? ". Connect and sign in again." : ".") };
+  S.notice = S.busy ? { kind: "err", code: "SERVER_BUSY", text: S.busy }
+    : { kind: "err", code: "CONNECTION CLOSED", text: ev.reason + (wasIn ? ". Connect and sign in again." : ".") };
+  S.busy = "";
   render();
 }
 
@@ -85,6 +88,7 @@ function onRecv(ev) {
   }
   Object.assign(f, { res: res || { status: "ERROR", error: { code: "BAD_FRAME", message: "Unparseable response" } }, resLine: ev.line, resBytes: ev.bytes, tRecv: ev.t, fresh: true });
   S.queue = S.queue.filter(q => q !== f);
+  if (res?.error?.code === "SERVER_BUSY") S.busy = res.error.message;
   if (!S.pinned) { S.selected = f; S.rawDir = "res"; }
   f.resolve?.(f.res);
   renderInspector();
@@ -133,6 +137,8 @@ function summary(f) {
   if (a === "BROWSE_MOVIES" || a === "GET_SHOWINGS") return `OK · ${d.showings.length} rows`;
   if (a === "GET_SEATS") return `OK · ${d.booked.length} booked`;
   if (a === "BOOK_TICKETS") return "OK · booking #" + d.booking_id;
+  if (a === "LIST_BOOKINGS") return `OK · ${d.bookings.length} booking${d.bookings.length === 1 ? "" : "s"}`;
+  if (a === "CANCEL_BOOKING") return `OK · #${d.booking_id} cancelled`;
   if (a === "LIST_THEATERS") return `OK · ${d.theaters.length} rooms`;
   if (a === "LIST_CINEMAS") return `OK · ${d.cinemas.length} cinemas`;
   if (a === "ADD_CINEMA") return "OK · cinema_id " + d.cinema_id;
@@ -149,7 +155,7 @@ function note(f) {
   const a = f.req?.action, d = f.res.data || {};
   if (d.next_after_id) return "more · next_after_id " + d.next_after_id;
   if (a === "LOGIN" || a === "REGISTER" || a === "CREATE_USER") return "password in clear";
-  if (a === "BOOK_TICKETS" || a === "ADD_SHOWING" || a === "ADD_MOVIE" || a === "UPDATE_SHOWING") return "committed";
+  if (a === "BOOK_TICKETS" || a === "ADD_SHOWING" || a === "ADD_MOVIE" || a === "UPDATE_SHOWING" || a === "CANCEL_BOOKING") return "committed";
   return "round trip";
 }
 
@@ -220,7 +226,7 @@ function fmtLeft(msLeft) { const s = Math.ceil(msLeft / 1000); return `${pad(Mat
 
 /* ---------------- Top bar ---------------- */
 
-const NAV = { GUEST: [], BUYER: [["browse", "BROWSE"], ["seats", "SEATS"]], MANAGER: [["schedule", "SCHEDULE"]], ADMIN: [["admin", "ACCOUNTS & VENUES"]] };
+const NAV = { GUEST: [], BUYER: [["browse", "BROWSE"], ["seats", "SEATS"], ["tickets", "MY TICKETS"]], MANAGER: [["schedule", "SCHEDULE"]], ADMIN: [["admin", "ACCOUNTS & VENUES"]] };
 
 function renderTop() {
   const last = [...S.frames].reverse().find(f => f.res && f.tSend != null);
@@ -250,7 +256,7 @@ function viewConnect() {
       <div class="top-txt"><h1>Box<br>office<br>over TCP</h1><div class="sub">CINEMA SEAT BOOKING · IT4062</div></div>
       <div class="bot-txt spec">
         <span>TRANSPORT</span><span>TCP / IPv4</span><span>FRAMING</span><span>JSON Lines, LF-terminated</span>
-        <span>MAX FRAME</span><span>${MAX_FRAME} B</span><span>MODEL</span><span>one pthread per client</span><span>ACTIONS</span><span>14</span>
+        <span>MAX FRAME</span><span>${MAX_FRAME} B</span><span>MODEL</span><span>one pthread per client</span><span>ACTIONS</span><span>19</span>
       </div>
     </div>
     <div class="form">
@@ -271,7 +277,7 @@ function viewConnect() {
         ${S.tcp ? noticeHtml() : ""}
         <label class="field"><span class="lab">Username</span><input class="input" data-bind="auth.username" value="${esc(S.auth.username)}" autocomplete="off" placeholder="3–20 characters"></label>
         <label class="field"><span class="lab">Password</span><input class="input" type="password" data-bind="auth.password" value="${esc(S.auth.password)}" placeholder="6–32 characters, no spaces" data-enter="${login ? "login" : "register"}"></label>
-        <div class="hint">${login ? "Same message for an unknown user and a wrong password, so accounts cannot be probed." : "Register creates a BUYER account. Managers and admins are created by an admin."}<br>This build stores passwords as plain text in <code>users.json</code> on the server.</div>
+        <div class="hint">${login ? "An unknown user and a wrong password give the same message. After 5 failures the server makes you wait 30 seconds." : "Register creates a BUYER account. Managers and admins are created by an admin."}<br>This build stores passwords as plain text in <code>users.json</code> on the server.</div>
         <div class="actions"><span class="hint">${login ? "No account? Use <b>Register</b>." : "Already registered? Use <b>Sign in</b>."}</span>
           <button class="stamp blue" data-act="${login ? "login" : "register"}">${login ? "SIGN IN" : "REGISTER"}<small>${login ? "LOGIN" : "REGISTER"}</small></button></div>
       </div>
@@ -365,6 +371,35 @@ function viewSeats() {
     </div>`;
 }
 
+function viewTickets() {
+  const K = S.tickets, live = K.items.filter(b => b.status === "CONFIRMED").length;
+  const rows = K.items.map(b => {
+    const off = b.status === "CANCELLED", asking = K.confirm === b.id;
+    const action = off ? "" : asking
+      ? `<button class="btn danger" data-act="cancelTicket" data-id="${b.id}" ${K.busy ? "disabled" : ""}>YES, CANCEL</button><button class="btn" data-act="keepTicket" ${K.busy ? "disabled" : ""}>KEEP</button>`
+      : `<button class="btn" data-act="askCancel" data-id="${b.id}">CANCEL</button>`;
+    return `<div class="trow ${off ? "off" : ""} ${asking ? "asking" : ""}">
+      <div class="id">#${b.id}</div>
+      <div><b>${esc(b.title)}</b><span>showing #${b.showing_id}</span><span>booked ${esc(b.created_at.slice(0, 16))} UTC</span></div>
+      <div>${esc(b.cinema)}<span>${esc(b.theater)} · ${esc(b.location)}</span></div>
+      <div class="when">${esc(b.starts_at.slice(11))}<span>${esc(b.starts_at.slice(0, 10))}</span></div>
+      <div class="sts">${b.seats.map(x => `<i>${esc(x)}</i>`).join("")}</div>
+      <div class="st">${esc(b.status)}</div>
+      <div class="do">${action}</div></div>`;
+  }).join("");
+  const list = !K.loaded ? `<div class="blank">Loading your bookings…</div>`
+    : rows ? `<div class="tickets"><div class="hd lab"><span>Booking</span><span>Film</span><span>Cinema · room</span><span>Starts</span><span>Seats</span><span>Status</span><span></span></div>${rows}</div>`
+    : `<div class="blank">No bookings yet. Pick a showing in <button class="btn link" data-act="go" data-view="browse">Browse</button>.</div>`;
+  return `
+    <div class="title-row" style="margin-top:0">
+      <div><div class="eyebrow">MY TICKETS · LIST_BOOKINGS</div><h1 class="display md" style="margin-top:8px">Booking history</h1></div>
+      <div class="meta">Only bookings of <b>${esc(S.user)}</b><br><span class="when">${live} CONFIRMED · ${K.items.length - live} CANCELLED</span></div>
+    </div>
+    <div style="margin-top:14px">${noticeHtml()}</div>
+    ${list}
+    <div class="foot"><span>Cancelling frees every seat in the booking. The row stays in the history.</span><button class="btn" data-act="reloadTickets">RELOAD</button></div>`;
+}
+
 function viewSchedule() {
   const C = S.sched;
   if (!C.loaded) return `<div class="eyebrow">SCHEDULE</div><div class="blank">Loading rooms and showings…</div>`;
@@ -383,7 +418,7 @@ function viewSchedule() {
     const mine = day.filter(s => laneOf(s) === t.id), gh = ghosts.filter(g => g.theater_id === t.id);
     const blocks = mine.map(s => {
       const st = hm(s.starts_at), d = durOf(s.movie_id), lock = C.locked.has(s.id);
-      return `<div class="blk ${C.edit?.id === s.id ? "on" : ""} ${lock ? "lock" : ""}" data-act="edit" data-id="${s.id}"${lock ? ' title="Has bookings, so it cannot be moved"' : ""} style="left:${pos(st)};width:calc(${d / span * 100}% - 3px)"><b>${esc(s.title)}</b><span>#${s.id} · ${s.starts_at.slice(11)}–${endTime(s.starts_at, d)}${lock ? " · locked" : ""}${S.movies.get(s.movie_id) ? "" : " · length ?"}</span></div>`;
+      return `<div class="blk ${C.edit?.id === s.id ? "on" : ""} ${lock ? "lock" : ""}" data-act="edit" data-id="${s.id}"${lock ? ' title="Refused earlier: it had confirmed bookings. RELOAD clears this mark."' : ""} style="left:${pos(st)};width:calc(${d / span * 100}% - 3px)"><b>${esc(s.title)}</b><span>#${s.id} · ${s.starts_at.slice(11)}–${endTime(s.starts_at, d)}${lock ? " · locked" : ""}${S.movies.get(s.movie_id) ? "" : " · length ?"}</span></div>`;
     }).join("");
     const gblocks = gh.map(g => `<div class="blk ghost" style="left:${pos(hm(g.starts_at))};width:calc(${g.duration / span * 100}% - 3px)"><b>${g.starts_at.slice(11)} ${esc(g.title)}</b><span>${esc(g.code)}</span></div>`).join("");
     return `<div class="lane ${gh.length ? "tall" : ""}"><div class="name"><b>${esc(t.cinema)} · ${esc(t.theater)}</b><span>#${t.id} · ${esc(t.location)} · ${t.rows}×${t.columns}</span>${gh.length ? `<span style="color:var(--red)">↳ rejected request</span>` : ""}</div>
@@ -400,7 +435,7 @@ function viewSchedule() {
         <div class="hint">${esc(ed.title)} · now ${esc(ed.cinema)} · ${esc(ed.theater)} · ${ed.starts_at}</div>
         <label class="field"><span class="lab">Room</span><select class="input sm" data-bind="sched.edit.theater_id">${roomOpts(ed.theater_id)}</select></label>
         <label class="field"><span class="lab">Starts at (YYYY-MM-DD HH:MM)</span><input class="input sm" data-bind="sched.edit.new_start" value="${esc(ed.new_start)}"></label>
-        <div class="row-end"><span class="hint">Refused if the showing has bookings or overlaps.</span><button class="btn primary" data-act="update">UPDATE_SHOWING</button></div>
+        <div class="row-end"><span class="hint">Refused if the showing has confirmed bookings or overlaps.</span><button class="btn primary" data-act="update">UPDATE_SHOWING</button></div>
       </div></div>` : "";
   return `
     <div class="title-row" style="margin-top:0">
@@ -516,7 +551,7 @@ function render() {
   lastNotice = S.notice;
   const scroll = fresh ? 0 : v.scrollTop;
   v.innerHTML = S.view === "connect" ? viewConnect() : S.view === "browse" ? viewBrowse() : S.view === "seats" ? viewSeats()
-    : S.view === "schedule" ? viewSchedule() : viewAdmin();
+    : S.view === "tickets" ? viewTickets() : S.view === "schedule" ? viewSchedule() : viewAdmin();
   v.scrollTop = scroll;
   renderInspector();
 }
@@ -527,13 +562,16 @@ function resetUser() {
   Object.assign(S, { user: "", userId: 0, role: "GUEST" });
   S.seats = { showing: null, rows: 0, cols: 0, booked: [], snapshot: null, sel: [], lost: "", booking: 0 };
   S.browse.movies = null; S.browse.showings = []; S.browse.next = null;
-  S.sched.loaded = false; S.sched.edit = null; S.sched.ghosts = [];
+  S.tickets = { items: [], loaded: false, confirm: 0, busy: false };
+  S.sched.loaded = false; S.sched.edit = null; S.sched.ghosts = []; S.sched.locked.clear();
 }
 
 async function go(view) {
   S.view = view; S.notice = null;
   render();
   if (view === "browse" && !S.browse.showings.length) await loadBrowse();
+  if (view === "seats" && S.seats.showing) await loadSeats();
+  if (view === "tickets") await loadTickets();
   if (view === "schedule") await loadSchedule();
   if (view === "admin") await loadVenues();
 }
@@ -558,6 +596,15 @@ async function loadSeats() {
   const [rows, cols] = res.data.layout.split("x").map(Number);
   Object.assign(T, { rows, cols, booked: res.data.booked, snapshot: res.data.showing });
   T.sel = T.sel.filter(x => !T.booked.includes(x));
+  render();
+}
+
+async function loadTickets() {
+  const K = S.tickets;
+  const { res, items } = await pages("LIST_BOOKINGS", {}, "bookings");
+  if (K !== S.tickets) return;  // Signed out while the pages were loading.
+  if (!ok(res)) { fail(res); return render(); }
+  Object.assign(K, { items: items.reverse(), loaded: true, confirm: 0 });
   render();
 }
 
@@ -652,6 +699,7 @@ const actions = {
     const res = await request("BOOK_TICKETS", { showing_id: T.showing.id, seats: T.sel, expected_showing: T.snapshot });
     if (ok(res)) {
       done("BOOKED", `Booking #${res.data.booking_id} confirmed for ${T.sel.join(", ")}.`);
+      Object.assign(S.notice, { action: "openTickets", actionText: "my tickets" });
       T.booking = res.data.booking_id; T.sel = []; T.lost = "";
     } else {
       fail(res);
@@ -661,8 +709,25 @@ const actions = {
     await loadSeats();
   },
 
+  openTickets() { go("tickets"); },
+  reloadTickets() { S.notice = null; loadTickets(); },
+  askCancel(d) { S.tickets.confirm = +d.id; render(); },
+  keepTicket() { S.tickets.confirm = 0; render(); },
+  async cancelTicket(d) {
+    const K = S.tickets, id = +d.id, b = K.items.find(x => x.id === id);
+    if (K.busy) return;
+    K.busy = true; render();
+    const res = await request("CANCEL_BOOKING", { booking_id: id });
+    K.busy = false; K.confirm = 0;
+    if (K !== S.tickets) return;
+    if (!ok(res)) { fail(res); return render(); }
+    if (S.seats.booking === id) S.seats.booking = 0;
+    done("CANCELLED", `Booking #${id} cancelled. Seats ${b.seats.join(", ")} are open again.`);
+    await loadTickets();
+  },
+
   date(d) { S.sched.date = d.date; S.sched.edit = null; render(); },
-  reloadSchedule() { S.notice = null; loadSchedule(); },
+  reloadSchedule() { S.notice = null; S.sched.locked.clear(); loadSchedule(); },
   edit(d) {
     const s = S.sched.showings.find(x => x.id === +d.id);
     const t = S.sched.theaters.find(x => x.cinema === s.cinema && x.theater === s.theater);
@@ -681,7 +746,7 @@ const actions = {
     }
     const res = await request("UPDATE_SHOWING", data);
     C.ghosts = [];
-    if (ok(res)) { done("UPDATED", `Showing #${e.id} now in room #${res.data.showing.theater_id} at ${res.data.showing.starts_at}.`); C.edit = null; C.date = res.data.showing.starts_at.slice(0, 10); return loadSchedule(); }
+    if (ok(res)) { done("UPDATED", `Showing #${e.id} now in room #${res.data.showing.theater_id} at ${res.data.showing.starts_at}.`); C.locked.delete(e.id); C.edit = null; C.date = res.data.showing.starts_at.slice(0, 10); return loadSchedule(); }
     fail(res);
     if (res.error.code === "SHOWING_HAS_BOOKINGS") C.locked.add(e.id);
     if (res.error.code === "SHOWING_CONFLICT") C.ghosts = [{ theater_id: +e.theater_id, starts_at: e.new_start.trim(), duration: S.movies.get(e.movie_id)?.duration || 120, title: e.title, code: "SHOWING_CONFLICT" }];

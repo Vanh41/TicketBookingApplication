@@ -185,3 +185,9 @@ int ticket_reject_large_request(int fd)
     snprintf(message, sizeof(message), "The message exceeds %d bytes.", TICKET_MESSAGE_MAX);
     return send_result(fd, 0, "-", ticket_error("MESSAGE_TOO_LARGE", message));
 }
+
+/* Tells a client that every worker is in use. It is the only response without a request. */
+void ticket_reject_busy(int fd)
+{
+    send_result(fd, 0, "-", ticket_error("SERVER_BUSY", "The server has no free connection. Try again later."));
+}

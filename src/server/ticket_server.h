@@ -15,6 +15,7 @@ typedef struct {
 typedef struct {
     TicketStore *store;
     int user_id;
+    uint32_t peer;  /* IPv4 address of the client, used to slow down password guessing. */
 } TicketSession;
 
 typedef struct {
@@ -25,6 +26,7 @@ typedef struct {
 
 int ticket_handle_request(TicketSession *session, int fd, const char *line, size_t length);
 int ticket_reject_large_request(int fd);
+void ticket_reject_busy(int fd);
 
 int ticket_store_open(TicketStore *store, bool create);
 TicketResult ticket_store_finish(TicketStore *store, TicketResult result);
@@ -49,6 +51,7 @@ int ticket_valid_date(const char *date);
 int ticket_valid_time(const char *time);
 int ticket_valid_start(const char *start);
 int64_t ticket_start_minutes(const char *start);
+bool ticket_start_passed(const char *start);
 
 TicketResult ticket_register(TicketSession *, struct json_object *);
 TicketResult ticket_login(TicketSession *, struct json_object *);

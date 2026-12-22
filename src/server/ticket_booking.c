@@ -149,6 +149,9 @@ TicketResult ticket_book(TicketSession *session, struct json_object *data)
         (expected_theater != theater_id || strcmp(expected_start, ticket_string(showing, "starts_at"))))
         return ticket_error("SHOWING_CHANGED", "The showing changed. Open the seat map again before booking.");
 
+    if (ticket_start_passed(ticket_string(showing, "starts_at")))
+        return ticket_error("SHOWING_STARTED", "This showing has already started. Choose a later showing.");
+
     struct json_object *theater = ticket_find(store, "theaters", theater_id);
     int rows = ticket_number(theater, "rows"), columns = ticket_number(theater, "columns");
     if (rows < 1 || rows > 26 || columns < 1 || columns > 20)
@@ -195,6 +198,9 @@ TicketResult ticket_cancel_booking(TicketSession *session, struct json_object *d
     struct json_object *showing = ticket_find(store, "showings", ticket_number(booking, "showing_id"));
     if (!showing)
         return ticket_store_error();
+
+    if (ticket_start_passed(ticket_string(showing, "starts_at")))
+        return ticket_error("SHOWING_STARTED", "This showing has already started, so its booking can no longer be cancelled.");
 
     /* Keep the canceled booking's original room and time even if the showing is edited later. */
     ticket_put_number(booking, "theater_id", ticket_number(showing, "theater_id"));

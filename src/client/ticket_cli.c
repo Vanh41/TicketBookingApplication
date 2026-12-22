@@ -690,6 +690,11 @@ static int exchange(TicketStream *stream, int id, const Command *command,
     struct json_object *reply = ticket_field(response, ok ? "data" : "error");
     const char *code = ticket_text(ticket_field(reply, "code"));
     const char *message = ticket_text(ticket_field(reply, "message"));
+    if (!ok && code && message && !strcmp(code, "SERVER_BUSY")) {
+        fprintf(stderr, "%s: %s\n", code, message);
+        json_object_put(response);
+        return -1;
+    }
     if (int_field(response, "id") != id || !json_object_is_type(reply, json_type_object) ||
         (!ok && (strcmp(status, "ERROR") || !code || !*code || !message || !*message))) {
         json_object_put(response);

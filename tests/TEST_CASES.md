@@ -25,7 +25,7 @@ Chạy từ thư mục dự án với Python 3, trình biên dịch C và các t
 make test
 ```
 
-Bộ test chạy **64 ca** qua TCP IPv4 trên localhost. Mỗi ca có thư mục dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 64 tests` và `OK`. Bộ test tắt phần in frame (`TICKET_TRACE=0`) để kiểm tra đầu ra bình thường; ca 58 bật lại và kiểm tra phần in này.
+Bộ test chạy **69 ca** qua TCP IPv4 trên localhost. Mỗi ca có thư mục dữ liệu, log và cổng thử riêng. Các ca CLI chạy binary `client` thật. Các ca đồng thời đồng bộ thời điểm gửi yêu cầu và kiểm tra cả phản hồi lẫn tệp JSON. Kết quả mong đợi là `Ran 69 tests` và `OK`. Bộ test tắt phần in frame (`TICKET_TRACE=0`) để kiểm tra đầu ra bình thường; ca 58 và 68 bật lại và kiểm tra phần in này.
 
 Có thể chạy riêng một ca bằng tên in ra khi chạy bộ test.
 
@@ -40,12 +40,12 @@ Phạm vi gồm 19 action hiện có, các thao tác CLI tương ứng, lưu tr�
 | Bước | Việc thực hiện | Tiêu chí đạt |
 | --- | --- | --- |
 | 1. Build sạch | Build client và server với `-Wall -Wextra -Werror` trong thư mục binary riêng. Dùng môi trường UTF-8, cơ sở dữ liệu và cổng riêng cho từng ca. | Build thành công và kết quả độc lập với binary cũ và dữ liệu demo. |
-| 2. Mạng và log | Ca 01–06, 48, 58–60. Kiểm tra phân mảnh TCP, nhiều frame liên tiếp, UTF-8 đúng và sai, ID, giới hạn byte, log hai chiều, hết file descriptor và thời hạn đọc. | Phản hồi đúng ID hoặc `null` theo tình huống. Server tiếp tục nhận frame hợp lệ sau lỗi và tiếp tục nhận kết nối sau khi `accept()` lỗi. Log che mật khẩu. |
-| 3. Tài khoản và quyền | Ca 07–14, 45. Thử 19 action với Guest, Buyer, Manager và Admin. Kiểm tra biên dữ liệu, chuyển trạng thái phiên và tác vụ tài khoản đồng thời. | Mọi vai trò nhận đúng quyền, trạng thái phiên, mã lỗi và kết quả lưu trữ. |
+| 2. Mạng và log | Ca 01–06, 48, 58–60, 67–69. Kiểm tra phân mảnh TCP, nhiều frame liên tiếp, UTF-8 đúng và sai, ID, giới hạn byte, log hai chiều, hết file descriptor và thời hạn đọc. | Phản hồi đúng ID hoặc `null` theo tình huống. Server tiếp tục nhận frame hợp lệ sau lỗi và tiếp tục nhận kết nối sau khi `accept()` lỗi. Log che mật khẩu. |
+| 3. Tài khoản và quyền | Ca 07–14, 45, 66. Thử 19 action với Guest, Buyer, Manager và Admin. Kiểm tra biên dữ liệu, chuyển trạng thái phiên và tác vụ tài khoản đồng thời. | Mọi vai trò nhận đúng quyền, trạng thái phiên, mã lỗi và kết quả lưu trữ. |
 | 4. Danh mục và lịch | Ca 15–28. Kiểm tra thêm phim, lọc tiếng Việt, phân trang, lịch chồng qua nửa đêm, tạo nhiều suất và sửa suất. | Kết quả phân trang đầy đủ, đúng thứ tự. Lịch hợp lệ được lưu, batch lỗi không để lại suất tạo dở. |
-| 5. Ghế, đồng thời và lưu trữ | Ca 29–37, 44, 49–52, 55, 57. Kiểm tra hết ghế, tranh ghế, kết nối đóng, khởi động lại, lỗi ghi, tiến trình khác giữ khóa dữ liệu và giới hạn ID. | Phản hồi khớp dữ liệu trong các tệp JSON. Mỗi ghế có tối đa một lượt đặt trong suất. Lượt thất bại không để lại bản ghi dở. |
+| 5. Ghế, đồng thời và lưu trữ | Ca 29–37, 44, 49–52, 55, 57, 63–65. Kiểm tra hết ghế, tranh ghế, kết nối đóng, khởi động lại, lỗi ghi, tiến trình khác giữ khóa dữ liệu và giới hạn ID. | Phản hồi khớp dữ liệu trong các tệp JSON. Mỗi ghế có tối đa một lượt đặt trong suất. Lượt thất bại không để lại bản ghi dở. |
 | 6. CLI và demo | Ca 38–43, 46–47, 53–54, 56. Dùng binary thật cho ba vai trò và peer thử cục bộ để kiểm tra payload phản hồi. Đổi tài khoản trên cùng socket. | CLI chỉ hiển thị thành công khi payload phù hợp với action. Tài khoản mới sử dụng sơ đồ ghế của phiên hiện tại. |
-| 7. Kiểm tra bổ sung | Chạy cả suite với AddressSanitizer và UndefinedBehaviorSanitizer trên Linux. Lặp 5 vòng các ca đồng thời 13, 14, 28, 33, 35 và 51. | Hai bản build đạt 64/64. Sáu ca đồng thời đạt ở mỗi vòng kiểm tra lặp. |
+| 7. Kiểm tra bổ sung | Chạy cả suite với AddressSanitizer và UndefinedBehaviorSanitizer trên Linux. Lặp 5 vòng các ca đồng thời 13, 14, 28, 33, 35 và 51. | Hai bản build đạt 69/69. Sáu ca đồng thời đạt ở mỗi vòng kiểm tra lặp. |
 
 Khi có lỗi, chạy riêng ca thất bại với dữ liệu sạch, đối chiếu response, log và các tệp JSON trong `data/`. Chạy lại toàn bộ suite sau khi sửa.
 
@@ -61,7 +61,7 @@ ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1 \
 
 ### Kết quả chạy trên WSL Ubuntu
 
-Lượt xác nhận ngày 21/12/2026 đạt 62/62 ca ở bản build thường và 62/62 ở bản ASan/UBSan. Xem [kết quả và script demo](../docs/DEFENSE_GUIDE.md#kết-quả-chuẩn-bị-và-điểm-cần-thống-nhất-trên-slide). Bảng bên dưới giữ số liệu lần chạy ngày 14/12/2026.
+Lượt xác nhận ngày 22/12/2026 đạt 69/69 ca ở bản build thường và 69/69 ở bản ASan/UBSan. Xem [kết quả và script demo](../docs/DEFENSE_GUIDE.md#kết-quả-chuẩn-bị-và-điểm-cần-thống-nhất-trên-slide). Bảng bên dưới giữ số liệu lần chạy ngày 14/12/2026.
 
 Môi trường thử dùng GCC 15.2.0, Python 3.14.4, json-c 0.18. json-c 0.18 từ chối byte UTF-8 thô ở chế độ strict, nên server chuyển UTF-8 trong chuỗi thành escape `\u` trước khi parse, cả với request lẫn với tệp dữ liệu. Client và server kết nối qua TCP IPv4 trên localhost. Đợt rà soát độc lập đã tái hiện lỗi xác nhận thành công với dữ liệu phản hồi thiếu, cache sơ đồ ghế giữa hai tài khoản và ID được cấp vượt phạm vi giao thức. Các ca 53, 54, 56 và 57 kiểm tra các bản sửa tương ứng.
 
@@ -79,21 +79,21 @@ Ca 49 và 50 xác nhận kết quả khác nhau tùy server có nhận đủ fra
 | Tình huống | Hành vi hoặc giới hạn hiện tại | Tiêu chí cần xác định cho đợt tiếp theo |
 | --- | --- | --- |
 | Tên phim hoặc thể loại có cùng cách hiển thị nhưng khác dạng Unicode | Tìm tên `Đại Dương` với dữ liệu dạng NFC và truy vấn dạng NFD có thể không tìm thấy kết quả. Bộ lọc thể loại có thể trả `INVALID_FILTER`. | Nếu nhóm coi hai dạng là tương đương, chuẩn hóa cả dữ liệu nhập và truy vấn rồi thử NFC → NFD và chiều ngược lại. |
-| Đặt vé gần hoặc sau giờ bắt đầu | Server hiện chưa dùng giờ hiện tại làm điều kiện đặt ghế. | Chốt múi giờ và mốc dừng bán. Thử trước, đúng và sau mốc bằng đồng hồ có thể kiểm soát. |
-| Mất phản hồi sau khi gửi đủ request | Ca 50 xác nhận booking có thể tồn tại dù client chưa nhìn thấy mã xác nhận. | Nếu bổ sung tra cứu kết quả hoặc gửi lại an toàn, thử mất kết nối trước và sau commit, rồi xác nhận vẫn chỉ có một booking. |
-| Mạng thật và tải lớn | Đợt này dùng localhost và có ca tám Buyer cùng tranh ghế. Thời hạn đọc đã có (30 phút cho phiên rảnh, 30 giây cho frame gửi dở). Server đóng kết nối thứ 101 mà không gửi lỗi. | Chốt số client và độ trễ mục tiêu rồi chạy trên các máy khác nhau. |
+| Mốc dừng bán vé | Server dừng đặt và hủy đúng lúc suất bắt đầu, theo giờ máy server (ca 65). | Chốt múi giờ và có dừng bán sớm hơn hay không. Thử sát mốc bằng đồng hồ có thể kiểm soát. |
+| Mất phản hồi sau khi gửi đủ request | Ca 50 xác nhận booking có thể tồn tại dù client chưa nhìn thấy mã xác nhận. Buyer tra lại bằng `bookings`. | Nếu bổ sung gửi lại tự động, thử mất kết nối trước và sau commit, rồi xác nhận vẫn chỉ có một booking. |
+| Mạng thật và tải lớn | Đợt này dùng localhost và có ca tám Buyer cùng tranh ghế. Thời hạn đọc đã có (30 phút cho phiên rảnh, 30 giây cho frame gửi dở). Kết nối thứ 101 nhận `SERVER_BUSY` (ca 67). | Chốt số client và độ trễ mục tiêu rồi chạy trên các máy khác nhau. |
 
 ## Đối chiếu rubric
 
 | Mục chấm | Điểm | Ca tự động |
 | --- | ---: | --- |
-| Kết nối socket client/server | 2 | 01–05, 38, 40, 43, 47–50, 59, 60 |
-| Log tin nhận và tin gửi | 1 | 01, 06, 58 |
+| Kết nối socket client/server | 2 | 01–05, 38, 40, 43, 47–50, 59, 60, 67, 69 |
+| Log tin nhận và tin gửi | 1 | 01, 06, 58, 68 |
 | Tạo tài khoản Buyer | 1 | 07, 12, 13, 38, 41 |
-| Đăng nhập | 1 | 08, 37–39, 41 |
+| Đăng nhập | 1 | 08, 37–39, 41, 66 |
 | Tìm phim theo tên | 2 | 17, 20, 37, 38 |
 | Lọc phim theo loại, địa điểm và giờ chiếu | 2 | 18–21, 38, 39 |
-| Xem sơ đồ và đặt một hoặc nhiều ghế | 3 | 29–38, 42, 44, 49–52, 62 |
+| Xem sơ đồ và đặt một hoặc nhiều ghế | 3 | 29–38, 42, 44, 49–52, 62–65 |
 | Thêm phim với tên, mô tả, thời lượng | 2 | 15, 16, 38, 48 |
 | Công bố suất theo phòng và khung giờ | 2 | 21–25, 28, 38 |
 | Sửa suất chiếu | 2 | 26, 27, 34, 35, 38, 42 |
@@ -136,6 +136,9 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 48 | Gửi `ADD_MOVIE` đúng 4096 byte chứa tiếng Việt và emoji, chia frame giữa hai byte của chữ Đ. Gửi tiếp frame 4097 byte và một request tìm phim trên cùng kết nối. | Phim được tạo một lần, tên và mô tả được lưu đúng. Frame quá dài nhận `MESSAGE_TOO_LARGE` với `id: null`. Request tìm phim sau đó trả đúng ID và tiêu đề. |
 | 59 | Chạy server với giới hạn 24 file descriptor. Mở từng đợt 20 kết nối cho tới khi `accept()` báo `Too many open files`, đóng hết rồi kết nối lại. | Server vẫn chạy sau lỗi `accept()`, ghi lỗi ra stderr và phục vụ bình thường kết nối mới. |
 | 60 | Chạy server với `TICKET_IDLE_TIMEOUT=2` và `TICKET_FRAME_TIMEOUT=1`. Một kết nối gửi dở rồi gửi thêm byte sau 0,5 giây, một kết nối không gửi gì, một kết nối gửi request mỗi 0,5 giây. Thử giá trị thời hạn không hợp lệ. | Kết nối gửi dở bị đóng khoảng 1 giây sau byte đầu. Kết nối im lặng bị đóng sau khoảng 2 giây. Kết nối hoạt động vẫn được phục vụ. Log có đúng một dòng `TIMEOUT` cho mỗi loại. Giá trị không hợp lệ làm server thoát với mã 1. |
+| 67 | Mở đủ 100 kết nối, mở thêm một kết nối bằng socket và một bằng CLI, rồi đóng bớt một client. | Kết nối thứ 101 nhận `SERVER_BUSY` với `id: null` rồi bị đóng. CLI in `SERVER_BUSY` và thoát với mã khác 0. Log có `REFUSED`. 100 client cũ vẫn dùng được và server nhận client mới khi có chỗ. |
+| 68 | Bật `TICKET_TRACE=1`, gửi frame chứa ESC, CR, DEL và U+009B. Thêm phim có ký tự điều khiển hoặc ký tự đảo chiều chữ trong tên. | Terminal server in các byte đó ở dạng `\x1B`, không có byte thô. Tên phim bị từ chối với `INVALID_REQUEST`. Tiếng Việt, NBSP và emoji vẫn dùng được. |
+| 69 | Chạy server với `TICKET_FRAME_TIMEOUT=1`. Một client gửi liên tục nhưng không đọc phản hồi. | Server ngắt client đó và ghi `SEND_FAILED`. Kết nối khác vẫn được phục vụ. |
 
 ## Tài khoản và phân quyền
 
@@ -150,6 +153,7 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 13 | Hai client cùng đăng ký một username. | Chỉ một thành công. Yêu cầu kia trả `USERNAME_TAKEN`. Tệp JSON có đúng một tài khoản. |
 | 14 | Hai admin đồng thời hạ quyền của nhau. | Một thay đổi thành công, một yêu cầu trả `PERMISSION_DENIED`. Còn đúng một admin. |
 | 45 | Thử toàn bộ 19 action trên Guest, Buyer, Manager và Admin. Gửi payload rỗng để tách kiểm tra quyền khỏi kiểm tra dữ liệu. | Guest gọi lệnh cần đăng nhập nhận `NOT_LOGGED_IN`. Role sai nhận `PERMISSION_DENIED`. Role hợp lệ tới được bước xử lý action. |
+| 66 | Nhập sai mật khẩu 4 lần rồi đúng một lần, sau đó sai 5 lần. Thử mật khẩu đúng từ kết nối cũ và mới, thử tài khoản khác và username không có thật. | Đăng nhập đúng xóa bộ đếm. Sau 5 lần sai, mọi lần thử trả `TOO_MANY_ATTEMPTS`. Phiên đang mở và tài khoản khác không bị ảnh hưởng. Username không có thật cho kết quả giống hệt. |
 
 ## Phim, tìm kiếm và bộ lọc
 
@@ -198,6 +202,7 @@ Ví dụ đặt hai ghế theo định dạng request của slide. Gửi mỗi o
 | 57 | Đặt ID hiện có gần 2.147.483.647 trong DB thử, rồi tạo thêm tài khoản, phim, suất và booking. Để slot thứ hai của một batch vượt biên. | ID đúng biên dùng được với login, tìm phim, tạo suất và đặt vé. Yêu cầu vượt biên trả `INTERNAL_ERROR` và giữ nguyên dữ liệu, kể cả slot đầu của batch thất bại. |
 | 63 | Hai Buyer đặt vé, xem lịch sử riêng, thử hủy lượt của người khác, hủy lượt của mình qua CLI, đặt lại ghế và sửa lịch sau khi hủy hết. | Chỉ chủ lượt đặt có thể hủy; ghế được giải phóng, lịch sử và ID giữ nguyên sau khi hủy và khởi động lại. |
 | 64 | Đọc booking cũ chưa có `status`, đồng thời hủy và đặt lại cùng ghế từ hai kết nối. | Lượt cũ được coi là đã xác nhận; mutex bảo đảm hủy và đặt lại nhất quán, mã đặt mới khác mã cũ. |
+| 65 | Thêm hoặc dời suất về năm 1999, thêm suất đúng phút hiện tại. Đổi giờ một suất đã có vé về quá khứ trong tệp JSON rồi thử đặt và hủy. | Xếp lịch trả `INVALID_REQUEST`, cả lô bị bỏ. Đặt và hủy trả `SHOWING_STARTED`, dữ liệu giữ nguyên. Lịch sử và sơ đồ ghế vẫn xem được. |
 
 ## Client dòng lệnh
 
